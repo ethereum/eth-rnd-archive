@@ -28,5 +28,125 @@
         "content": "853b1e26a5d39e29982d39a8bd1e37d02f2dccfade676b59ebc2733caf83b208"
       }
     ]
+  },
+  {
+    "author": "ethdreamer",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "so there's a lot in here where you seem to fabricate measurements rather than listing them as unsupported. explicitly listing as unsupported is significantly better than fake data that skews our results",
+    "created_at": "2026-12-02T19:04:26.568000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "ethdreamer",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "here's a gist with recommendations that should be light on the token budget",
+    "created_at": "2026-12-02T19:04:51.068000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "ethdreamer",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "https://gist.github.com/ethDreamer/bb2f14a06a9c8943e5084e4f8f7701ac",
+    "created_at": "2026-12-02T19:04:51.814000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "ethdreamer",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "<@1257246783503994940>",
+    "created_at": "2026-12-02T19:05:20.968000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "vladimir_ea",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "what's the intent of the decode measurement? we have no decode step b/c we just resd values from undecoded SSZ, so it literally has zero latency?",
+    "created_at": "2026-12-02T19:36:14.890000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "vladimir_ea",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "Receipt emitted after validation: we emit after validation, but the ts is the received ts - do you want the event emitted at the point the ts is taken?",
+    "created_at": "2026-12-02T19:37:12.991000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "ethdreamer",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "Decode: We want to separate explicit decoding work from queueing and validation. If Silver reads SSZ directly without a separate decode operation, use not_applicable. That’s completely fine—we don’t need you to introduce a decode step. Any SSZ reads performed during validation naturally belong to validation time.\n\nReceipt: Yes—enqueue the receipt event when you capture the receive timestamp, before validation. The exporter can batch and send it later; nothing should block networking.\n\nKeeping the original timestamp preserves arrival timing, but creating the event only after validation makes receipt coverage depend on validation completing. We want to retain arrivals even when processing gets stuck, fails or is dropped. Capture both wall and monotonic clocks at receipt; don’t reconstruct monotonic time afterward.",
+    "created_at": "2026-12-02T19:38:32.141000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "vladimir_ea",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "Only initial gossip validation is measured: \"Explicitly state which paths are unsupported. RPC/replay coverage can be left out. Missing retries on a claimed gossip path mean that path isn't processing-lifecycle-complete; don't advertise otherwise. Don't invent attempts to fill the gap.\"\n\nare we invented measurements here ? we omit those measurements or we should omit all for a data type if we cannot provide all?",
+    "created_at": "2026-12-02T19:38:33.687000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "ethdreamer",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "No—you’re omitting measurements, not inventing them. Keep the real initial-validation measurements; you don’t need to omit the whole object type.\n\nDeclare that coverage includes initial gossip validation only, with deferred retries, RPC and replay unmeasured. We can use those initial-attempt timings, but won’t treat them as the complete processing history.\n\nIf the initial attempt parks the object, report deferred. The later retry remains unmeasured until you add a hook. My “don’t invent attempts” wording was a precaution, not an accusation.",
+    "created_at": "2026-12-02T19:39:14.685000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "vladimir_ea",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "> Receipt: Yes—enqueue the receipt event when you capture the receive timestamp, before validation. The exporter can batch and send it later; nothing should block networking.\nbuy why? does the event have to arrive in order with all other events?",
+    "created_at": "2026-12-02T19:39:21.371000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "vladimir_ea",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "it has the timestamp when the event was received?",
+    "created_at": "2026-12-02T19:39:40.555000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "vladimir_ea",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "or is there a requirement on emission times? because our event emission can be delayed",
+    "created_at": "2026-12-02T19:39:59.169000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "ethdreamer",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "No—events can arrive out of order. IDs and timestamps let us join them afterward.\n\nThe reason to enqueue receipt before validation is independence: we want to record arrivals even if validation gets stuck, drops the work, or never reaches its reporting hook.\n\nIf Silver captures the receipt immediately and guarantees it will be emitted regardless of what validation does, later export is fine. But if it only creates/emits the receipt when validation returns, slow or abandoned work can disappear from the arrival dataset and bias the results.\n\nSo the requirement is about preserving observations, not event ordering.",
+    "created_at": "2026-12-02T19:40:09.573000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "vladimir_ea",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "> Declare that coverage includes initial gossip validation only,\nok where to declare?",
+    "created_at": "2026-12-02T19:40:43.751000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "ethdreamer",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "In the `eth.cl.context` event, in each object's `coverage[].hooks.validation.description` (the OTLP attribute is under `eth.cl.coverage`). For example:\n\n```text\nInitial gossip validation in handle_gossip only.\nDeferred retries, RPC and replay processing are not instrumented.\n```\n\nInclude the hook's source location too. Keep the real initial-attempt measurements. The schema doesn't currently have a separate retry-coverage flag, so this limitation goes in the description; it doesn't make the path lifecycle-complete. Only list receive sources you actually instrument in `receive_sources`.\n\nThe existing context format is here: https://github.com/ethDreamer/pq-measurement-spec/blob/main/cl.examples.json",
+    "created_at": "2026-12-02T19:41:56.415000+00:00",
+    "attachments": []
   }
 ]
