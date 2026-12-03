@@ -1,0 +1,66 @@
+[
+  {
+    "author": "cperezz.eth",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "Let's continue here",
+    "created_at": "2026-12-03T10:13:32.111000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "cperezz.eth",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "To re-iterate:\n\nAs discussed privately with Toni. \n\nIf his concern is only that we need to keep a list of codehashes prior to pivoting block in snap v2. I think is totally unreasonable to move away from SETCODEFROM.\n\nThis is super easy to fix. And if we move to PBT in the future, it will even be less of a concern because bytecodes will be part of the state trie formally.\nAnyways, not willing to die on any hill here. Just think it's a poor decision to move away from something that we all know it's needed and good because it forces us to change a couple lines in snapv2 (which doesn't even exist yet). \n\nIf the BAL not acting like a pure state-diff is an issue that isn't acceptable, then sure we have to withdraw SETCODEFROM. But since we aren't creating the bytecode, rather seting a codehash in an account, then I think the BAL does indeed reflect correctly the state-diff.",
+    "created_at": "2026-12-03T10:13:53.218000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "cperezz.eth",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "Forwarding from <@1126229231572094976>  to keep everything in a single thread:\n\n> so far the main issues with setcodefrom:\n> BAL changes (not just in format but now the BAL doesn't give a full state diff anymore but code hashes for setcodefrom instead of bytecode)\n> new eth/ protocol needed?\n> changes to snap sync\n> BAL can report code hashes that no node stores anymore\n> we break the invariant that a contracts code never changes after deployment (not sure we understand the effects of that)\n> e.g. this means that create2 contracts would stop committing to runtime code (\"same address means same code accross chains\" could break)\n> metamorphic contracts return\n> code hash checks (in contracts) become point-in-time and one cannot store their result anymore\n\nTo address point 1:\nThe BAL continues to be a state-diff. Code isn't part of the state. Codehash is. So the BAL actually still gives an accurate picture of the state.\nOn top, SETCODEFROM can't actually create NEW code. Only already-existing one. \nThus, there's no way a new BAL reports a codehash that no-one stores anymore. It's just not possible\n\nSnapsync changes are less than 100LOC. We just need to store the bytecodes we have missing (thjis can only affect syncing nodes). And fetch them from ethp2p before pivot block. cc: <@402853454126776320> \n\nFor point 2, this invariant was broken the day proxies came to life. (Though I understand what you mean). \nSo metamorphic contracts are something today exists already. A proxy modification changes all my call without me being able to do shit.\nCode hash checks are still valid. This is exactly what we fixed in the EIP. Now, you can't change your code until the end of the frame tx. So there's no way to show a hash and have a different one running. You should check the EIP or my article for that.",
+    "created_at": "2026-12-03T10:30:09.478000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "cperezz.eth",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "Same address means same code is indeed broken. I don't think that has implications as whoever uses CREATE2 should be the one that actually crushes the current code. Thus, basically breaking the invariant themseleves knowingly",
+    "created_at": "2026-12-03T10:31:31.567000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "nero_eth",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "> On top, SETCODEFROM can't actually create NEW code. Only already-existing one. \n> Thus, there's no way a new BAL reports a codehash that no-one stores anymore. It's just not possible\n1. At block N, account A adopts code hash H from S. The BAL records `A.codeHash = H`.\n2. A few blocks later, both S and A switch to different code.\n3. At head, no account references H anymore, so peers may have dropped the bytecode.",
+    "created_at": "2026-12-03T10:36:24.920000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "nero_eth",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "> For point 2, this invariant was broken the day proxies came to life. (Though I understand what you mean). \nProxies don't change bytecode. So, behaviour changes but not the code.",
+    "created_at": "2026-12-03T10:37:57.376000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "nero_eth",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "> Code hash checks are still valid. This is exactly what we fixed in the EIP. \nA contract might check another contract's code hash in the init code and store the result (knowing it can trust that it wouldn't change anymore). For later txs, that check is stored and wouldn't need to be done again.",
+    "created_at": "2026-12-03T10:39:35.362000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "cperezz.eth",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "For your first example, you can simply snap past that. Unles the head is constantly getting headless bytecodes, that's not an issue.\n\nAnd, let me be clear. This was considered in: https://cperezz.github.io/articles/setcodefrom-dangling-code/ Dangling code is a design failure in itself. Brought by the fact code is not within state.\nWe can also let clients store all the stale bytecode. And that would fix it. And we can prune prior to going PBT.\n\n> A contract might check another contract's code hash in the init code and store the result (knowing it can trust that it wouldn't change anymore). For later txs, that check is stored and wouldn't need to be done again.\n1 .Does this exist? All contracts check the codehash within the call frame (And we analyzed this in https://cperezz.github.io/articles/setcodefrom-state-backed-validation/\n\nBut this is a good point. And a valid one IMO. If we can prove that this is indeed deployed at scale already.",
+    "created_at": "2026-12-03T10:45:22.126000+00:00",
+    "attachments": []
+  }
+]
