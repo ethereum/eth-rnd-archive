@@ -174,5 +174,125 @@
     "content": "ah yes 100% agreed on that part, this BAL change indeed adds complexity, no doubt on that",
     "created_at": "2026-12-04T15:37:04.729000+00:00",
     "attachments": []
+  },
+  {
+    "author": "colinlyguo",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "Relaying <@316280621783580673>’s idea: remove `SETCODEFROM’s source.codeHash != EMPTYCODEHASH` restriction, allowing existing empty-code accounts as sources so migration can be reversed. This gives users an escape hatch when they still need ecrecover compatibility, reducing early-adoption risk and encouraging experimentation. Reversal still requires the current wallet’s PQ signature, so security is not reduced.",
+    "created_at": "2026-12-04T16:17:46.724000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jochembrouwer",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "The mass invalidation is honestly a though one. I am not convinced myself on this yet which I must admit honestly, but let me share some thoughts or ideas.\n\nThese are ideas Claude came up with:\n\n- Scan code to see if SETCODEFROM is reachable and then mark it like a EIP-7702 delegated account (which can change) so ban it\nI banned this because this is not cheap to do or scan, especially not if we do code chunking in the future\n- I asked Claude what the costs would be to keep a list of addresses which are targeted during the VERIFY before setting the payer\nUnder Glamsterdam the min cost to read (code) of an account is 3000. So for VERIFY limit of 100_000 we have 33 accounts we can read code from and for proposed 300_000 100 accounts, which would add a list of 1716 bytes (100k) or 5200 bytes (300k) to track per tx.\nIf during block building an account changes code, one can eject all txs which target this account (safe) or just attempt to add txs which might now not pass VERIFY. The latter could mean we reach in worst case a block with just a single tx. (depends on build strategy)\nNote that during sync this check to invalidate txs is cheap, we can just request the BAL and wipe all txs which target any of accounts which change code.\nThe attack here to censor accounts which have opted in to some malicious delegate is thus cheap: we just have to change the code once per block to eject all transactions of public mempool targeting this account. (Which is why I am not convinced on this yet)\nEDIT: This however does mean that accounts have opted in to some malicious verify code which should (?) not happen, which is lightly comparable to bricking your account via a malcious EIP-7702 delegate for instance (now you brick yourself on public mempool by getting evicted all the time)\n\nMore to follow, let me cook a bit on this more 😄\n\nBTW we are also looking into public mempool stuff to see how to test/bench this",
+    "created_at": "2026-12-04T16:18:38.297000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "cperezz.eth",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "What are the bugs or ugliness? Again isn't it basically failling into the same edge cases and issues that 7702 does?",
+    "created_at": "2026-12-04T16:18:39.799000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "cperezz.eth",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "Reachable from where? I'm lacking context I assuem with the copypaste you made. \nThe second point I think is just unrelated? (nevermind I made it tot he BALD part, got lost on costs etc...)",
+    "created_at": "2026-12-04T16:19:58.714000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jochembrouwer",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "No copy paste I wrote this actually 🙂\n\"reachable\" meaning that this is reachable code. So for instance not a SETCODEFROM which is in PUSH data, or SETCODEFROM which has an INVALID opcode prior to it.\nI think idea 1 is just a bad idea because we need to scan all the code it reads, and can also have false positives (like solidity metadata containing the SETCODEFROM)",
+    "created_at": "2026-12-04T16:22:17.484000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "cperezz.eth",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "HOLY FUCK JOCHEM!!",
+    "created_at": "2026-12-04T16:22:30.870000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "cperezz.eth",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "I did the analysis already in my latest article. There's only 2 appearences within the entire set of bytecodes deployed and both revert after.",
+    "created_at": "2026-12-04T16:23:37.228000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "nero_eth",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "no because 7702 accounts have the final value that they hold in code inside the BAL, and not just the hash",
+    "created_at": "2026-12-04T16:23:45.250000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "cperezz.eth",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "It's the same. Notice Erigon and Besu copy the code already",
+    "created_at": "2026-12-04T16:24:04.769000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "cperezz.eth",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "So 7702 has the same exact problem\n\nMinus the fact that the code can't dissappear. That is true",
+    "created_at": "2026-12-04T16:24:25.915000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jochembrouwer",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "Yes but this means we have to track new code deployed once this opcode is usable (instead of now being INVALID). Of course now as you analysed no code (except those 2, but revert after so ok) has this.\nMaybe its actually not that bad because clients can just scan the code once and then internally mark it as ok or not?\nShould have stated that more clearly in my post that this is about new code so clients need to analyse it",
+    "created_at": "2026-12-04T16:25:21.294000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "ben_a_adams",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "7702 is 3 cold account accesses per tx vs 2 for setcodefrom though?",
+    "created_at": "2026-12-04T16:27:41.330000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "ben_a_adams",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "EOA, delegate, to vs EOA, to",
+    "created_at": "2026-12-04T16:28:31.582000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "nero_eth",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "Yeah, i dislike delegations for that too. But the latest pr from above has no delegation indicator.",
+    "created_at": "2026-12-04T16:29:12.762000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "nero_eth",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "It just sets a 3 bytes marker into code + a key_id (=h(verifier||key) ) into storage.\nEOAs stay eoas but can use whatever verifier we enable through default code. It's also future compatible with aggregation (8288).",
+    "created_at": "2026-12-04T16:31:28.023000+00:00",
+    "attachments": []
   }
 ]
