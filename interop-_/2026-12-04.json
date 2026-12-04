@@ -1,0 +1,66 @@
+[
+  {
+    "author": "parithosh",
+    "category": "Testing",
+    "parent": "",
+    "content": "quick update on EIP-8252 deep reorg testing\n\nwe ran the client PRs through real deep reorgs on a kurtosis devnet. we generate the forked history offline with [timeskip](https://github.com/ethpandaops/timeskip) (New tool!!) (~92M gas used per block), import it into normal nodes, heal the split, and see if each EL can reorg back using only its own retained state. ELs on the minority fork get no peers until their local reorg is done, then we peer them so they can catch up.\n\nruns so far: \n1) empty blocks up to 21k blocks deep, then loaded forks of 1 day (~2k blocks) to test the approach\n2) 10 days (~21k blocks, ~1.9 Tgas dropped). the minority fork has 28% of stake, so ~2k blocks per day.\n\nTLDR, 10 day loaded fork:\n- besu: ✅ worked\n- geth: ✅ worked (with empty blocks the PR gets stuck, small fix posted on the PR)\n- nethermind: ✅ reorg worked, but the node was killed while catching up and stayed stuck after restart\n- reth: ❌ rewind is too slow, keeps timing out\n- ethrex: ❌ reorg never finishes, canonical index ends up inconsistent\n- erigon: ❌ refuses the reorg (\"gap exceeds limit\"), worked on the 1 day fork\n- lighthouse: ⚠️ works, but hit a stack overflow at first finality, slow fork choice on long unfinalized chains, and a ~5 min stall after the heal\n- prysm: ❌ doesn't backtrack to a deep fork point\n\nfull write-up with numbers and charts: https://ampcode.com/artifacts/eip-8252-under-load-42955aed-900d-456a-bbd2-ea6a2fd4bb4b\n\nThere's one big PR to be merged into kurtosis to let everyone do this test themselves, should be merged in a day or two. Once thats done you can do arbitrary non-finality testing locally without waiting days for it since the non-finality bit is locally generated.",
+    "created_at": "2026-12-04T11:43:53.790000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "parithosh",
+    "category": "Testing",
+    "parent": "",
+    "content": "cc <@1126229231572094976> 😄",
+    "created_at": "2026-12-04T11:45:43.534000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Testing",
+    "parent": "",
+    "content": "Did you run Prysm with hdiff?",
+    "created_at": "2026-12-04T11:59:50.335000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "parithosh",
+    "category": "Testing",
+    "parent": "",
+    "content": "what's hdiff?😅 \ni ran whatever is default in kt -> prysm",
+    "created_at": "2026-12-04T12:03:54.518000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Testing",
+    "parent": "",
+    "content": "We have a feature flag to keep historical state diffs in db so in principle this allows us to reconstruct all states very fast. However I just realized that you're trying to reorg unfinalized states so that feature won't help at all",
+    "created_at": "2026-12-04T12:05:19.849000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Testing",
+    "parent": "",
+    "content": "To make things worse if LHs stack overflow is on forkchoice then probably we would have the same as our forkchoice is recursive so it should be strictly worse",
+    "created_at": "2026-12-04T12:07:15.811000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "parithosh",
+    "category": "Testing",
+    "parent": "",
+    "content": "Yeah all of this is unfinalized. fwiw the prysm issue we hit wasn't state reconstruction anyway: on the losing fork it kept requesting the winning chain from its own head and never backtracked to the common ancestor, so it never got to the point of needing old state.\n\non LH: the stack overflow was in their store (recursive descendants walk over state summaries during pruning at first finality), not forkchoice. their forkchoice issue was a quadratic proposer boost walk, slow but no crash.\n\nneed some other numbers that are interesting for you?",
+    "created_at": "2026-12-04T12:20:13.825000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "nero_eth",
+    "category": "Testing",
+    "parent": "",
+    "content": "Awesome experiment!\nVery interesting to see nodes struggling at 10 days when 36d is the max we _should_ survive.\nAt 10 days we're still in the 90k block window that ELs should have been able to go back. Would be interesting to go >12.5 days next after clients had time to fix things.",
+    "created_at": "2026-12-04T12:28:49.968000+00:00",
+    "attachments": []
+  }
+]
