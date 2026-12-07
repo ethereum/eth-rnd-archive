@@ -1,0 +1,250 @@
+[
+  {
+    "author": "nero_eth",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "",
+    "created_at": "2026-12-07T11:44:10.143000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "nero_eth",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "SETCODEFROM breaks some invariants, mostly because deployed code can then change (which it cannot since eip-6780).\n\nThere was an issue with mass-invalidation in the frames mempool that was fixed.\nThe fix was restricting setcodefrom and not allow it inside delegate calls.\nAlso, in the frames mempool, clients must scan contract bytecode and not allow calls into upgradable contracts (those that contain SETCODEFROM) inside VERIFY frames.\n\nThis mostly fixes all immediate issues I had with SETCODEFROM, and I even think it could be integrated nicely into frame's default code, but the complexity from code being able to change remains.\nToday, only accounts with delegation indicators (eip-7702) have code changes, and those are identifiable by looking at the code. This would change if we did setcodefrom.",
+    "created_at": "2026-12-07T11:44:11.324000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "nero_eth",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "I'm personally for either (4) \"Set key only\", which is the minimal and fastest option on the table + one can still do setcodefrom or delegations using the pq later, or (1) SETCODEFROM as-is + integrating it into frames for the migration path, accepting the increased complexity (sync, bal, code scans, etc).",
+    "created_at": "2026-12-07T11:57:02.697000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "ben_a_adams",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "> clients must scan contract bytecode and not allow calls into upgradable contracts (those that contain SETCODEFROM) inside VERIFY frames.\n\nId push back on this since also don't allow GASPRICE, BLOCKHASH, COINBASE, CREATE etc so is just one more on the list/ i.e. VERIFY frames already have a list of  Banned Opcodes",
+    "created_at": "2026-12-07T12:08:11.082000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "ben_a_adams",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "> SETCODEFROM breaks some invariants, mostly because deployed code can then change \n\nCode change invariants already break for length and hash from 7702 (changing alters hash, on/off changes length) and behaviour both from 7702 and upgradable proxies. So not sure what invariants you could be relying on?",
+    "created_at": "2026-12-07T12:10:57.941000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "ben_a_adams",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "And different code at same addresses cross chain you can already do with EOA deploy or create3 factory (create2 new address->create via nonce)",
+    "created_at": "2026-12-07T12:12:04.977000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "nero_eth",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "it's different. Those opcodes are banned INSIDE the execution path that verify takes. For setcodefrom it wouldn't matter if it's on the actual execution path - it would be enough to just appear anywhere in the contract.\nThis is important because that's why setcodefrom requires scanning the code and BLOCKHASH f.e. does not.",
+    "created_at": "2026-12-07T12:15:57.205000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "ben_a_adams",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "Can DELEGATECALL in to have a proxy verifier; so don't have same problem there?",
+    "created_at": "2026-12-07T12:18:19.388000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "ben_a_adams",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "`SLOAD can be used only to access tx.sender storage, including when reached transitively via CALL* or DELEGATECALL`",
+    "created_at": "2026-12-07T12:19:52.997000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "ben_a_adams",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "So if you are SLOADing something you can SSTORE and delegate call; behaviour changes?",
+    "created_at": "2026-12-07T12:20:33.023000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "nero_eth",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "proxy changes through storage and with setcodefrom, you need no storage access to change behavior.",
+    "created_at": "2026-12-07T12:20:52.397000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "ben_a_adams",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "tx1 change my delegate location\ntx2 I am verifier",
+    "created_at": "2026-12-07T12:21:38.238000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "ben_a_adams",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "Doesn't tx1 potentially invalidate tx2?",
+    "created_at": "2026-12-07T12:21:58.937000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "nero_eth",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "yeah you can only change it with another txs coming from you. no mass-invalidation",
+    "created_at": "2026-12-07T12:22:11.929000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jochembrouwer",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "SETCODEFROM can change any account, and in public mempool it is only allowed to SLOAD from sender. So per SSTORE we can only invalidate 1 transaction (1 tx per sender in public mempool). If one changes a library via SETCODEFROM this 1 change could suddenly invalidate multiple txs in public mempool",
+    "created_at": "2026-12-07T12:22:46.134000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "ben_a_adams",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "Ah ok",
+    "created_at": "2026-12-07T12:23:57.072000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "ben_a_adams",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "So is just that issue really?",
+    "created_at": "2026-12-07T12:24:54.944000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "ben_a_adams",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "Rest are existing behaviours",
+    "created_at": "2026-12-07T12:25:10.840000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "nero_eth",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "Not saying the scanning isn't ok though. It might be.\nBut independently, we are allowing contracts to change code which feel rather radical and could come with unknowns down the road. That'd be my main worry.",
+    "created_at": "2026-12-07T12:25:53.719000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "nero_eth",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "e.g. allowing contracts to turn into EOAs is nothing we have spent much time thinking about and it'd be risky to go down that path without understanding the potential blast radius.",
+    "created_at": "2026-12-07T12:27:06.913000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "frangio_",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "does it make sense to consider a prefix (like delegations) to mark code which may use SETCODEFROM",
+    "created_at": "2026-12-07T12:27:14.994000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "ben_a_adams",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "what do you mean; a contract becoming a smart account? Wasn't that the whole point of AA?",
+    "created_at": "2026-12-07T12:28:07.390000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "ben_a_adams",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "Hasn't it been thought about for years?",
+    "created_at": "2026-12-07T12:28:40.659000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "nero_eth",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "it helps with the scanning part, yes, but not sure that's the actual problem. I think it's more the unknowns that come from changing code.",
+    "created_at": "2026-12-07T12:28:46.004000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "nero_eth",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "i mean the vice verca, a contract turning back into an EOA - feels like a significant change, and not well understood",
+    "created_at": "2026-12-07T12:29:11.983000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "frangio_",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "i think the prefix also brings it closer to the familiar case of 7702 delegations which can already change and have been thought about",
+    "created_at": "2026-12-07T12:29:36.574000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "ben_a_adams",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "Is a nonce check; can only go to empty code if you have a nonce (i.e. were an EOA with 1 tx)",
+    "created_at": "2026-12-07T12:29:59.855000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "ben_a_adams",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "So can't turn arbitary contracts into EOAs",
+    "created_at": "2026-12-07T12:30:39.788000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "nero_eth",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "yeah i get that technically it's just deleting code (and storage? or are we now allowing eoas with storage too)",
+    "created_at": "2026-12-07T12:31:01.334000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "nero_eth",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "but the implications are deeper",
+    "created_at": "2026-12-07T12:31:12.800000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "ben_a_adams",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "Also am not sure about it; which is why bringing it up on ACDT, was response to a concern on ACDE",
+    "created_at": "2026-12-07T12:31:15.039000+00:00",
+    "attachments": []
+  }
+]
