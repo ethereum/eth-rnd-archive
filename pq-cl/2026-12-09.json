@@ -484,5 +484,315 @@
     "content": "So 15 Mbps corresponds to the small node's upload bandwidth. For small nodes, I would say upload is less important than download here. Bigger nodes with better upload bandwidth will propagate messages.",
     "created_at": "2026-12-09T21:27:36.306000+00:00",
     "attachments": []
+  },
+  {
+    "author": "barnabasbusa",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "Follow-up on the slow proving on pq-devnet-2. ethDreamer's diagnosis is right, it's the CPUs.\n\nWhat we see\n- Proving 2048 signatures takes a median of 8-9s across the devnet (Prysm logs; Lighthouse metrics show the same split).\n- By CPU: Xeon 8358 = 3.9s, Xeon 8280 / 8168 = ~9.3s, shared-CPU droplets = 10-20s.\n\nWhy it happened\n- The nodes run on DigitalOcean's plain c-8 class, which doesn't pin a CPU generation. We got whatever the hypervisor had.\n- Of 189 hosts: 33 landed on Xeon 8358 (AVX-512 + GFNI + VPCLMULQDQ, the leanVM fast path), 97 on Xeon 8280 / 8168 (AVX-512 but no GFNI / VPCLMULQDQ), and 59 are shared-CPU droplets with no AVX-512 at all.\n- It also varies by region: syd1 is all 8358, nyc3 and sfo3 have none.\n\nImpact\n- The 1x2048 and 2x1024 committee layouts miss the aggregation deadline almost every time, so bandwidth numbers for those are not representative. 8x256 and 16x128 are fine.\n\nWhat we tested\n- A 4 vCPU dedicated Premium Intel droplet (Xeon Gold 6548N, full instruction set) proves 2048 signatures in 4.9s on the standalone leanVM v0.19.2 benchmark. 1024 = 2.4s, 512 = 1.3s, 256 = 0.66s.\n- So ~1.9x faster than most of the current fleet at about the same price, but still slower than the 8-core 8358 hosts.\n\nOptions\n- Resize the 97 older c-8 hosts in place to the Premium Intel class (few minutes of downtime per node).\n- The 59 shared-CPU hosts would need recreating. We could also leave them as deliberately weak nodes.\n- Even on the best CPU, 1x2048 is tight against the deadline, so that layout may stay out of reach on cloud hardware of this size.\n\nWhich layouts do you actually need clean data for? If it's only 8x256 and 16x128 we can leave things as they are.",
+    "created_at": "2026-12-09T21:32:54.545000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "barnabasbusa",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "I had no idea that we have such a wide spread architecture differences between the exact same flavor of CPUs in digitalocean.",
+    "created_at": "2026-12-09T21:33:37.047000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "barnabasbusa",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "this really going to make benchmarking runs difficult in the cloud",
+    "created_at": "2026-12-09T21:34:22.712000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "taulepton_",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "Would we expect the same cpu diversity to exist on mainnet and is this a concern?",
+    "created_at": "2026-12-09T21:36:39.432000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jtraglia",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "I think 1x2048 was important from the bandwidth perspective.",
+    "created_at": "2026-12-09T21:37:15.849000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "barnabasbusa",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "We can probably expect some kind of diversity and can definitely have some portion of mainnet that would be lacking specific instruction sets",
+    "created_at": "2026-12-09T21:37:26.674000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "barnabasbusa",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "but they could always just get another machine for quicker performance",
+    "created_at": "2026-12-09T21:37:36.543000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "barnabasbusa",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "Do we wanna just try to scale up?",
+    "created_at": "2026-12-09T21:37:54.686000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "barnabasbusa",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "I should have done this benchmarking before the devnet i guess but not sure if there is a cpu lottery in play here",
+    "created_at": "2026-12-09T21:38:23.990000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "taulepton_",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "I wonder if this is something we want to specify in the minimum requirements eip if it has protocol implcations? unsure",
+    "created_at": "2026-12-09T21:39:01.826000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "barnabasbusa",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "we might need to fully disregard the values that we have collected till now till we have a sufficient amount of supernodes on decent cpus",
+    "created_at": "2026-12-09T21:39:10.102000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "barnabasbusa",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "yeah probably makes sense",
+    "created_at": "2026-12-09T21:39:21.333000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "ethdreamer",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "turns out.. we have a bit more headroom actually\n> Spec    Committees per slot    Validators per committee\n> Standard Gloas    64    343–344\n> PQ-Gasper configuration we’re projecting    16    1,373–1,374",
+    "created_at": "2026-12-09T21:43:27.451000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jtraglia",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "What does this imply exactly?",
+    "created_at": "2026-12-09T21:44:28.800000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "ethdreamer",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "committee proving times won't be as bad as the 2048 signature case",
+    "created_at": "2026-12-09T21:44:51.891000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "ethdreamer",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "that's for 1M validators",
+    "created_at": "2026-12-09T21:45:01.363000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jtraglia",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "Oh yeah I see.",
+    "created_at": "2026-12-09T21:45:14.970000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jtraglia",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "700000 validators / 32 slots / 16 committees = 1,367.1875 validators/committee",
+    "created_at": "2026-12-09T21:45:42.582000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jtraglia",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "700k is a more realistic number imo.",
+    "created_at": "2026-12-09T21:45:52.963000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jtraglia",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "For today's numbers.",
+    "created_at": "2026-12-09T21:45:57.078000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "ethdreamer",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "It is.. but i had been projecting 1M just to give us headroom in the projection and trying to ensure everything wouldn't blow up if more people started to stake",
+    "created_at": "2026-12-09T21:46:35.618000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "barnabasbusa",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "https://github.com/ethereum/EIPs/pull/12886",
+    "created_at": "2026-12-09T22:21:36.630000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "barnabasbusa",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "",
+    "created_at": "2026-12-09T22:22:05.263000+00:00",
+    "attachments": [
+      {
+        "type": "image/jpeg",
+        "origin_name": "image0.jpg",
+        "content": "4900daafc6a5125611c1001a5828b6bba6a4ce317769cfd598822b3144c45472"
+      }
+    ]
+  },
+  {
+    "author": ".paulharris",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "i mean, if we think current numbers are feasible, we could potentially even not exit, just have them inactive until they update their stuff... idk just thinking out loud",
+    "created_at": "2026-12-09T22:24:47.165000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "barnabasbusa",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "Would everyone be ok if I caused a bit of chaos on devnet 2? rolling new hosts in place and potentially replacing all hosts while the chain is up?",
+    "created_at": "2026-12-09T22:26:06.167000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "barnabasbusa",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "Wanna make sure all our validating nodes have the proper instruction sets",
+    "created_at": "2026-12-09T22:26:20.121000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jtraglia",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "Yeah we'd just keep all 0x01 & 0x02 validators that register PQ material.",
+    "created_at": "2026-12-09T22:26:20.676000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jtraglia",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "Depending on the final results of pq-devnet-2.",
+    "created_at": "2026-12-09T22:26:56.812000+00:00",
+    "attachments": []
+  },
+  {
+    "author": ".paulharris",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "yeh but could even go further and keep non registered un-exited",
+    "created_at": "2026-12-09T22:26:57.228000+00:00",
+    "attachments": []
+  },
+  {
+    "author": ".paulharris",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "they would need to register to do duties...",
+    "created_at": "2026-12-09T22:27:20.469000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jtraglia",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "Eh I don't see the point. There will be ample time to register. And yeah, they need to register to do anything.",
+    "created_at": "2026-12-09T22:27:31.901000+00:00",
+    "attachments": []
+  },
+  {
+    "author": ".paulharris",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "just KISS principle",
+    "created_at": "2026-12-09T22:27:59.120000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jtraglia",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "I say go for it! Should be fun.",
+    "created_at": "2026-12-09T22:28:02.104000+00:00",
+    "attachments": []
+  },
+  {
+    "author": ".paulharris",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "https://klipy.com/gifs/unleash-the-chaos-monkeys",
+    "created_at": "2026-12-09T22:28:39.751000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "barnabasbusa",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "rolling 100 nodes from my phone via claude code 😂 <@199561711278227457> wouldn’t approve my behavior but hopefully he’s already sleeping",
+    "created_at": "2026-12-09T22:31:56.940000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jtraglia",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "This is the future lol",
+    "created_at": "2026-12-09T22:32:12.129000+00:00",
+    "attachments": []
+  },
+  {
+    "author": ".paulharris",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "dont forget to tell claude to make no mistakes",
+    "created_at": "2026-12-09T22:32:17.640000+00:00",
+    "attachments": []
+  },
+  {
+    "author": ".paulharris",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "or make an agent to tell your agent to make no mistakes, maybe thats easier...",
+    "created_at": "2026-12-09T22:33:05.803000+00:00",
+    "attachments": []
   }
 ]
