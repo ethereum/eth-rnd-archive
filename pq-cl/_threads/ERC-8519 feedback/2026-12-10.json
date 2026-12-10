@@ -14,5 +14,125 @@
     "content": "<@531934490826768418>, ERC-8519 currently states a tool that decrypts a keystore MUST check `pubkey` against the key generated from the seed, and MUST refuse on mismatch. The rationale section assumes this is cheap (only the top tree; taking a few seconds). My understanding is that this was true for the double-layer XMSS tree. But IIUC with the single-layer it's effectively a full keygen, i.e. about an hour on a fast multi-core machine, <@219015859182632960> measured 16h on one core.\n\nWe were wondering how the ERC should handle this?\n\nAcknowledging that leanXMSS is still changing a bit as we speak, but opening this thread for visibility and further feedback on the ERC\n\ncc <@219015859182632960> <@774033563732541451> <@1580104154414850209>  <@210698051185016832>",
     "created_at": "2026-12-10T10:29:21.184000+00:00",
     "attachments": []
+  },
+  {
+    "author": "yorickdowne",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "multi-core is not a thing in `py-lean-pq` yet, but it's coming no doubt",
+    "created_at": "2026-12-10T10:58:10.360000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "yorickdowne",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "At some point the ERC will also want new test vectors. Pubkey is 36-byte now.",
+    "created_at": "2026-12-10T11:01:40.584000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "manunlp",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "Yes, it was done with the \"top tree + bottom tree\" shape in mind.\nSo, I see multiple solutions:\n\n1. Remove the pubkey from the keystore.\n    - **Pro:** creating the keystore no longer needs the tree. Only the signer computes it.\n    - **Con: **it's a bad idea for all the rest (no tool can tell which key a keystore holds without the password and a full keygen).\n\n2. Keep the keystore as is. \n    - **Pro:** simple.\n    - **Con:** the whole tree has to be computed twice: once when creating the keystore (to compute the pubkey), and once when importing the keystore in the signer (or later, when starting the signer, up to the implementation).\n\n3. Put a tree cache in the keystore: the top of the tree, which is public data.\n    - **Pro:** the whole tree is computed only once, when creating the keystore. The signer checks the cache against the pubkey in milliseconds, then computes the lower parts of the tree as it needs them.\n    - **Con:** the keystore gets bigger (tens of KiB), and its format depends on the leanXMSS tree layout, which is still changing. A variant is to put the cache in a separate file next to the keystore. That keeps the keystore format stable, and a signer can ignore the cache and fall back to 2.",
+    "created_at": "2026-12-10T11:08:40.307000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "yorickdowne",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "I like 3, maybe with a file alongside. Also leanXMSS tree layout will stabilize, yes?",
+    "created_at": "2026-12-10T11:12:57.586000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "manunlp",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "> Also leanXMSS tree layout will stabilize, yes?\nYes hopefully.\n\nI like also 3 with the separate file. It feels cleaner.",
+    "created_at": "2026-12-10T11:13:58.236000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "yorickdowne",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "So decided then 🤣",
+    "created_at": "2026-12-10T11:14:16.870000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "barnabasbusa",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "You can def optimize the keygeneration with some cuda libraries btw",
+    "created_at": "2026-12-10T11:19:29.466000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "barnabasbusa",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "this is what we do for the devnets",
+    "created_at": "2026-12-10T11:19:34.643000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "barnabasbusa",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "large operators should probably have / rent a gpu for this tbh",
+    "created_at": "2026-12-10T11:19:48.349000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "barnabasbusa",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "otherwise its going to be just too slow to do it on a cpu",
+    "created_at": "2026-12-10T11:19:58.187000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "yorickdowne",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "Ah interesting. I assume this is already in the library. I'll take a look. We definitely want to support that",
+    "created_at": "2026-12-10T11:20:44.310000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "manunlp",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "I'm currently building a startup for that purpose:\nThe concept is simple: Give me your seed, I'll give you the XMSS and VRF trees.\nI plan to do it as a free service.",
+    "created_at": "2026-12-10T11:20:48.823000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "yorickdowne",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "Name: the keystore's own name with `.treecache` in place of `.json`, for example `keystore-m_5326_3600_1_0_0-1765340000.treecache`.\nContents: the raw bytes from `cache_to_bytes()`, with no wrapper or version field.\n\nThat's where I'll start at least; I can adjust once the ERC has the guidance",
+    "created_at": "2026-12-10T11:21:22.413000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "yorickdowne",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "Does `from_cache_bytes` prove that the pubkey belongs to the seed, or only that the cache and pubkey agree (plus whatever the seed contributes, which is why a wrong seed fails)?",
+    "created_at": "2026-12-10T11:23:24.824000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "yorickdowne",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "If it's only the latter, then someone could swap pubkey and cache file without the password, and we're back to \"well we can't detect tampering without a full key build\"",
+    "created_at": "2026-12-10T11:24:25.591000+00:00",
+    "attachments": []
   }
 ]
