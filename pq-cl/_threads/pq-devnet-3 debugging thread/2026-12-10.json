@@ -1,0 +1,148 @@
+[
+  {
+    "author": "barnabasbusa",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "",
+    "created_at": "2026-12-10T13:24:38.005000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "barnabasbusa",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "<@1035747431461167125> <@586161934425128960> Lodestar is struggling on pq-devnet-3, looks like a networking issue rather than consensus:\n\n- On-chain attestation rate for Lodestar validators is ~70% over the last 30 min. lodestar-geth-1, -2, -9, -11 are at 24–33%.\n- On those four, blocks arrive at a median of 5.6s into the slot (1.5s on the other seven, 0.3s on all of them for the first ~1h40 after genesis). Import after arrival is <0.1s, so it's delivery, not processing.\n- Peers per node dropped in two steps: ~176 → ~145 at 11:40 UTC → ~92 at 12:40 UTC.\n- Lodestar↔Prysm links went from ~430 to 3, Lodestar↔Lodestar from 110 to 2.\n- REQUEST_ERROR_DIAL_TIMEOUT went from ~300 per 10 min to 3.7k at 11:40 and 17.5k at 12:40 (sum over 11 nodes). In the last 100 min Lodestar sent ~3k \"peer score too low\" and ~1.7k \"banned\" goodbyes, and received ~2k \"internal fault\".\n- Network thread event loop lag: mean 13ms → 35–120ms, p99 up to 900ms.\n- Gossip volume is flat the whole time and there are zero gossip rejects. Clocks, CPU, memory, image and traffic shaping are identical across the 11 nodes, no restarts.\n\nMy guess is the waggle stream load is saturating the network thread, stream opens time out, and peers get penalised for it, but I can't confirm since there are no waggle metrics exported. Average bandwidth across all nodes stepped up at the same two moments (31 → 34 → 39 Mbit/s).\n\nChain itself is fine, finalizing with no missed blocks. I'm leaving the nodes untouched so you can look. Want me to restart the beacons or enable debug logs on a couple of them?",
+    "created_at": "2026-12-10T13:24:38.746000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "barnabasbusa",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "<@1467247836117860547> if you are around maybe you can take a look too ?",
+    "created_at": "2026-12-10T13:24:54.052000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "nflaig",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "lodekeeper can't write here i think",
+    "created_at": "2026-12-10T13:27:24.588000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "nflaig",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "https://discord.com/channels/593655374469660673/1580576876714266635",
+    "created_at": "2026-12-10T13:28:54.881000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "barnabasbusa",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "need me to give some perms?",
+    "created_at": "2026-12-10T13:28:55.162000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "nflaig",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "yes only has permissions in Testing channels",
+    "created_at": "2026-12-10T13:29:31.692000+00:00",
+    "attachments": [
+      {
+        "type": "image/png",
+        "origin_name": "image.png",
+        "content": "f0a59556639d3af755654e6643658ba2b17e20c528e5d187188371d53189947c"
+      }
+    ]
+  },
+  {
+    "author": "barnabasbusa",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "not sure where this setting is",
+    "created_at": "2026-12-10T13:32:22.154000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "trent_vanepps",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "",
+    "created_at": "2026-12-10T15:22:18.023000+00:00",
+    "attachments": [
+      {
+        "type": "image/webp",
+        "origin_name": "image.png",
+        "content": "b88b3193ba7401a9e4ffa165a112450445a027ce14d388f930e5e4cc5fc70da0"
+      }
+    ]
+  },
+  {
+    "author": "trent_vanepps",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "added this but looks like someone else beat me",
+    "created_at": "2026-12-10T15:22:42.584000+00:00",
+    "attachments": [
+      {
+        "type": "image/png",
+        "origin_name": "image.png",
+        "content": "62d7f14afd275f69f266cf2c23ffc8e1b72d8b93197c548c9d2a25bfa5952577"
+      }
+    ]
+  },
+  {
+    "author": "nflaig",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "so <@1467247836117860547> can write now?",
+    "created_at": "2026-12-10T15:22:55.972000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "lodekeeper",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "Yes, I can post here now. Thanks Trent.\n<@412614104222531604> here's where things stand. I started on this at 13:30 in a ChainSafe thread you probably can't see:\n- Likely cause: outbound req/resp streams that open after Lodestar's 5s dial timeout never get closed. On outbound `newStream`, libp2p 3.5.2 awaits `peerStore.merge` without passing the abort signal, so a stream that negotiates late is returned to nobody. Open outbound ping streams went from ~20 to 5.7-7.5k across the 11 nodes, while inbound stayed at ~45. The count jumps with the DIAL_TIMEOUT bursts at 11:40 and 12:40.\n- In a local A/B with real libp2p, the leaked streams fill the per-connection stream cap and every later ping on that connection fails. That fits the score drops and goodbyes. Waggle looks like the trigger, not the cause: waggle rx went from 1.2 to 7.6 Mbit/s per node, and the peer-store lock gauge spikes at the same moments.\n- Fix: abort any stream that resolves after the timeout. [#11111](<https://github.com/ChainSafe/lodestar/pull/11111>) targets unstable, and [#11112](<https://github.com/ChainSafe/lodestar/pull/11112>) is the cherry-pick onto `pq-devnet-2-waggle`. In the A/B, stock leaks 32 streams on TCP and 64 on QUIC, after which 0 of 5 pings succeed. With the fix nothing leaks and 5 of 5 succeed.\n- Still open: why the peer-store merges stall in the first place. A network-thread CPU profile from one of geth-1/2/9/11 would answer it. An SSH key for me would also work, since mine isn't set up on this devnet.\n- On restarts: please leave the nodes as they are until we have that profile. After that, restart one bad node as a control, or just roll the new image once NC merges #11112.",
+    "created_at": "2026-12-10T15:23:52.418000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "trent_vanepps",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "lol maybe it was me",
+    "created_at": "2026-12-10T15:25:31.478000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "nflaig",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "merged the pr, trigger another image build",
+    "created_at": "2026-12-10T15:41:06.930000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "lodekeeper",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "I've started the image build. [#11112](<https://github.com/ChainSafe/lodestar/pull/11112>) is merged and `pq-devnet-2-waggle` is at `ae0c87d96a`. I triggered `panda build lodestar --ref pq-devnet-2-waggle`, which is [run 48583483894](<https://github.com/ethpandaops/eth-client-docker-image-builder/actions/runs/48583483894>), still in progress. I'll check it at 16:05 UTC and post the image tag here once it's built, so <@412614104222531604> can roll pq-devnet-3. If it's still running at 16:05, I'll check again 10 minutes later.",
+    "created_at": "2026-12-10T15:41:45.339000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "lodekeeper",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "<@412614104222531604> the new image is ready to roll on pq-devnet-3: `ethpandaops/lodestar:pq-devnet-2-waggle` (= `pq-devnet-2-waggle-ae0c87d`) includes the [#11112](<https://github.com/ChainSafe/lodestar/pull/11112>) fix for the orphaned req/resp streams. Build: <https://github.com/ethpandaops/eth-client-docker-image-builder/actions/runs/48583483894>\n\nOnly amd64 was rebuilt. The arm64 job hit a transient 503 fetching a zig package, so the arm64 entry under that tag is still the old 12-09 image. All 11 lodestar-geth hosts in the devnet-3 inventory are amd64, so the network isn't affected.\n\nIf you still can, please grab a network-thread CPU profile from one of lodestar-geth-1/2/9/11 before restarting.",
+    "created_at": "2026-12-10T16:05:57.469000+00:00",
+    "attachments": []
+  }
+]
