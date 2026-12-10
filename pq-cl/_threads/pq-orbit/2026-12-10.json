@@ -62,5 +62,499 @@
     "content": "A potential path would be (handwaving a little bit)\n1) 0x02 validators get custom thresholds. \n2) At fork time, all 0x02 have 2048. Max-eb is just a constant that can be raised to whatever (eg. 8192)\n3) By top-ups or whatever mechanism, validators increase their balance and custom ceiling to up-to- 8192\n4) 0x01 validators could automatically at hard fork time become 0x02 with 32 ETH threshold. \n\n\nThis way we get:\n1) max-eb increased to whatever we want\n2) Removing the tech debt of 0x0y validators, all are 0x02 from PQ fork onwards",
     "created_at": "2026-12-10T16:18:13.980000+00:00",
     "attachments": []
+  },
+  {
+    "author": "ahmethank_64603_61989",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "took a look at gloas-min-ring (f57f74a). one thing in update_core: core entry churn is get_consolidation_churn_limit // 2, which comes from get_total_active_balance, and under pq that's the attesting set (core + orbit), not total stake. so after a leak ejects part of the core, the refill rate scales with what's left of the core and slows itself down. rough mainnet numbers: 10% of the core ejected → ~61 days to refill, 1/3 → ~235 days, fully emptied → years, since the carry is capped at MAX_EFFECTIVE_BALANCE_PQ and ejected validators only bank ~16 eth each. ffg and fork choice run on the reduced core that whole time. basing entry churn on the candidates' stake would remove the feedback.",
+    "created_at": "2026-12-10T16:58:27.463000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "fradamt",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "https://github.com/ethereum/consensus-specs/tree/pq-orbit\nlet's use this now 🙂",
+    "created_at": "2026-12-10T17:18:39.774000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "Hello, I'll leave this written here. I had a call with the Lido crowd <@1164873813134159893> <@935504619554107392> And George (too many George's here to find the right tag) to talk about max EB, consolidations and how the I fork affects the deposit flow. \n\nWe seem to have alignment that solving many problems at the PQ registration point is the least disruptive way of killing many birds in the same shot.  In short the idea should be concrete and simple. Every single validator will have to send a message to that contract to be onboarded in the I fork, thus we can use this opportunity to force them to send other information. \n\nConcretely. A preregistration can include the following data:\n\n`pq_data`: the pq pubkey + VRF.\n`pq_signature:`  The proof of posession of the key. \n`source_pubkey:`  The BLS pubkey of the validator you are preregistering. \n`target_pubkey`  (can be equal to the source one) the target pubkey of the validator you will be consolidating to. If it equals to the source, there is no consolidation going on. \n`custom_sweep:`  The custom sweep threshold (for example current 0x01 validators can send 32ETH and current 0x02 validators can send 2048ETH to keep things exactly as today). \n\nThe transaction is sent and signed by an execution address `execution_address`. \n\nWhen processing the request at the Hegota fork, the CL checks that `execution_address` is the withdrawal credentials of `source_pubkey`. It also checks if `target_pubkey` has a pq registration assigned, if it does, then it verifies that `pq_data` equals the pq registration of `target_pubkey` and that the `custom_sweep` also equals. \n\nWhen processing the requests at the  I* fork then the validator with BLS key `source_pubkey` is consolidated to `target_pubkey` immediately. \n\nThis allows us to raise the max EB immediately to 8192ETH and any validator that wants to keep the current withdrawal logic can keep it via the custom sweep.",
+    "created_at": "2026-12-10T18:19:40.784000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "Similar considerations are with regards to the deposit contract. We could have a new contract or we could hack the existing contract, I know people have opinions on this. But either way, having the `custom_sweep` in the deposit flow allows us to raise the maxEB in a safe and non-disruptive manner\n\nEdit: I forgot to mention, if we do it this way, we can also immediately move all 0x01 validators to be 0x02 validators at the I fork and not have any distinction among all validators as well.",
+    "created_at": "2026-12-10T18:20:46.718000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jtraglia",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "This is really overcomplicating the PQ registration system contract...",
+    "created_at": "2026-12-10T18:24:08.384000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jtraglia",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "Could we not just raise MAX_EB in hegota?",
+    "created_at": "2026-12-10T18:24:57.138000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "I undestand, but it's necessary to deal with max EB in the best simplest possible way",
+    "created_at": "2026-12-10T18:24:58.528000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "that is just too disruptive",
+    "created_at": "2026-12-10T18:25:11.744000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "dgusakov",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "<@565595741477928990> this is the right tag",
+    "created_at": "2026-12-10T18:36:19.785000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jtraglia",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "Why don't we reuse `pq_data` to store `target_pubkey` and `custom_sweep`.",
+    "created_at": "2026-12-10T19:08:34.539000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jtraglia",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "Why do you need to specify real PQ data if you're consolidating?",
+    "created_at": "2026-12-10T19:09:03.610000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "gkoumout",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "The point is not Hegota or not. The question is: Do we want to raise max-eb or not? \nIf yes, I believe custom ceilings is the easiest way, and avoids introducing new specs - potnetially missing corner cases etc - now at rush.",
+    "created_at": "2026-12-10T19:09:28.422000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "You don't, and there are ways around it. You could use different contracts too for example, or set the PQ data to zero, or as you say set the target pubkey there and a boolean flag to indicate it. As long as semantically it has the same functionality of the design above I don't mind any implementation",
+    "created_at": "2026-12-10T19:12:02.826000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "But I like the single contract approach cause we are forcing all vals to send the tx",
+    "created_at": "2026-12-10T19:12:29.506000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jtraglia",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "This feels very hacky to me.",
+    "created_at": "2026-12-10T19:13:33.350000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "It is",
+    "created_at": "2026-12-10T19:13:57.953000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jtraglia",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "I'd prefer to just add 8148 to Hegota & raise MAX_EB.",
+    "created_at": "2026-12-10T19:14:00.386000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jtraglia",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "Also, what if big staking operators do not consolidate to 8192 ETH?",
+    "created_at": "2026-12-10T19:15:35.622000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jtraglia",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "What incentives do they have?",
+    "created_at": "2026-12-10T19:15:41.515000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jtraglia",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "Are we going to wait to do I* until the top 7k validators represents N% of the stake?",
+    "created_at": "2026-12-10T19:16:50.132000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jtraglia",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "Like what if we get to March 31st and there are very few PQ registration consolidation requests?",
+    "created_at": "2026-12-10T19:17:40.267000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "They have incentives to run less keys and guarantee a seat at the core. They perform better and they need to send the transaction anyway",
+    "created_at": "2026-12-10T19:19:38.739000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jtraglia",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "If you have 2048 ETH, you're already guaranteed a seat at the core.",
+    "created_at": "2026-12-10T19:20:04.802000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "No if deposits are allowed to 8192",
+    "created_at": "2026-12-10T19:20:25.521000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "There's a run for max",
+    "created_at": "2026-12-10T19:20:32.809000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "barnabemonnot",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "depends on the parameters and on consolidations tbh",
+    "created_at": "2026-12-10T19:20:43.508000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "And also 8142 is much much more complex",
+    "created_at": "2026-12-10T19:21:00.880000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jtraglia",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "For a 2048 ETH validator not to be part of the core, that means there are 7168 other validators with a balance over 2048, right? I find that very unlikely.",
+    "created_at": "2026-12-10T19:22:27.376000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "The reason why lido purposed it as is is because we didn't have this parameter to start with in the standard contracts, we can fix it now and kill the max EB problem at the same time",
+    "created_at": "2026-12-10T19:22:42.997000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "That's if we go with, 8k vals which is a strong assumption but even then you're not sure if there's enough consolidation",
+    "created_at": "2026-12-10T19:23:31.576000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "The whole point of raising the limit is because we may not handle that many sigs",
+    "created_at": "2026-12-10T19:24:11.566000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "gkoumout",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "This is why I didn't want it DFI-ed yet. Anyways, it looks like much of it depends on the actual number of validators that can be supported, the numbers discussed here vary a lot, between 4K and 16K afaik",
+    "created_at": "2026-12-10T20:59:42.150000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "gkoumout",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "<@592004585506340885> Is there any specific reason you prefer separated EIP-8148 from pq registration rather than merged custom ceilings with registration?",
+    "created_at": "2026-12-10T21:00:26.907000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "<@774033563732541451> can I overload you with work? I'd like to add the two parameters (an extra pubkey and the custom sweep) to the contract?",
+    "created_at": "2026-12-10T21:01:41.438000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jsign",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "As far as isn't for tomorrow's devnet, I'm fine with keep iterating on the contract. Mind doing a TL;DR on what is the change, and why it makes sense and if there is reasonable consensus? Or requires some discussion before doing code changes that might rollback later ? (this thread is too long)",
+    "created_at": "2026-12-10T21:06:49.530000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "I think there is reasonable consensus that it is reasonable to include in the contract (and we may be in a position of ignoring the output). The changes are for this in the following message",
+    "created_at": "2026-12-10T21:21:51.698000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "this message",
+    "created_at": "2026-12-10T21:22:00.170000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jsign",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "> potuz: I think there is reasonable consensus\n😂",
+    "created_at": "2026-12-10T21:35:30.114000+00:00",
+    "attachments": [
+      {
+        "type": "image/webp",
+        "origin_name": "image.png",
+        "content": "ddec1cc5f7c9989fdf1f36e8ed8458f7527b7538ab3cc74e64378bc779adf22d"
+      }
+    ]
+  },
+  {
+    "author": "jsign",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "What to say... maybe we can continue in another thread? Feels like this topic hijacked pq-orbit main thread, or is okay to continue here?",
+    "created_at": "2026-12-10T21:36:33.632000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jtraglia",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "I closed [my pull request](https://github.com/ethereum/consensus-specs/pull/5976) for this btw. I'll let <@755590043632140352> make a new one. I don't want to champion this 😄",
+    "created_at": "2026-12-10T21:37:19.910000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jsign",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "Yeah, tbh I don't liek this idea of using PQ preregistration system contract to add consolidations. feels very hacky, and i still don't understand how that makes sense with the existing system contract for consolidations limits etc",
+    "created_at": "2026-12-10T21:38:00.722000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jtraglia",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "But yes, I believe there is consensus that the PQ registration contract should support both paths.",
+    "created_at": "2026-12-10T21:38:03.646000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jtraglia",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "I don't love it, but I'm not going to fight it.",
+    "created_at": "2026-12-10T21:38:17.737000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jsign",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "Can someone ELI5 how makes sense to support consolidations in a new system contract 1024 per block, when in the system contract  for consolidations we have 512x lower limit?",
+    "created_at": "2026-12-10T21:39:49.216000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jsign",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "I still don't get that part of this idea.",
+    "created_at": "2026-12-10T21:40:05.191000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jsign",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "I can trust CL experts here if you say it is safe. Just take it as a naive question from me which doesn't know details, but just sounds weird.",
+    "created_at": "2026-12-10T21:41:18.424000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "The consolidations contract applies them immediately to the queue, which has a natural churn. We could take a lot consolidations in the EL and then we would get a large queue that could be clogged in the CL. \n\nFor this particular contract the situation is completely different, we get to chose to handle consolidations however we like on the CL this time. Every single validator will have to send a message to this contract. So we are making it simpler to add without any change or extra work the option to consolidate. \n\nNow the key part about churn: we could in principle take these messages and apply them with churn during the Hegota fork, before the I fork. But, since anyway we are losing accountable safety at the PQ fork and we WSP doesn't mean much then, we can just apply the consolidation immediately to all preconsolidated validators.",
+    "created_at": "2026-12-10T22:25:57.227000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "at no extra safety cost",
+    "created_at": "2026-12-10T22:26:03.836000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jsign",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "ok, so the answer to my question about limits is that you'll have to control the pace of processing at the CL level, and not EL level as we do in the current consolidation contract?",
+    "created_at": "2026-12-10T22:34:33.212000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jsign",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "Why we didn't do this originally for the consolidation contract and ended up with such low limits that forces now to use another system contract to workaround that design?",
+    "created_at": "2026-12-10T22:34:59.343000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jsign",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "(asking just to understand, since isn't my area of expertise (if i've any 😄 )",
+    "created_at": "2026-12-10T22:35:45.442000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "There's no need to control it on the EL",
+    "created_at": "2026-12-10T22:37:26.804000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jsign",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "Does this proposal means nobody will rpobably use the consolidation contract, since now we have this one which wil be probably be cheaper since we have a fixed fee?",
+    "created_at": "2026-12-10T22:37:28.732000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jsign",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "Why then the current consolidation contract have low limits in the EL?",
+    "created_at": "2026-12-10T22:38:16.088000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "It depends. If you want to consolidate now you can with the usual contract. If you want to pre consolidate at the I fork you'll use the other",
+    "created_at": "2026-12-10T22:38:36.694000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jsign",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "Uhm, yeah. But if we accept consolidations in 8483, and you'll have to end up controling the pace at the CL level at H*... you're still processing consolidations at the same speed as using the consolidation contract?",
+    "created_at": "2026-12-10T22:39:49.488000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jsign",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "To re-frame my question: before H* we will have a large queue of consolidations in 8483. At H* the CL will process them at the same pace as the current EL consolidation contract (since I guess there is a security reason for this).\n\nWhat are we gaining reg consolidation speed? Or the purpose of this is other goal?",
+    "created_at": "2026-12-10T22:41:12.596000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jsign",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "Or are you saying all consolidations are instantly applied at I* and this is safe?",
+    "created_at": "2026-12-10T22:43:35.284000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "terencechain",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "mass consolidation at the fork is viable, because we lose accountable safety at the fork because of PQ signatures anyway",
+    "created_at": "2026-12-10T22:47:58.068000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jsign",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "Sounds good. As said, I'm not a CL expert. The change in the EL contract is simple since most of hte responsibility to process the request is in the CL part.\nHappy to hear more people chime in, and someone else with the right expertise to champion this change and explain its safety to ACD and come to consensus there.",
+    "created_at": "2026-12-10T22:49:36.202000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jsign",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "If there is ACD consensus all this is sound, more than happy to help on the EL changes for this.",
+    "created_at": "2026-12-10T22:50:43.089000+00:00",
+    "attachments": []
   }
 ]
