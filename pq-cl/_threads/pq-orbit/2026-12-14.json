@@ -1,0 +1,66 @@
+[
+  {
+    "author": "fradamt",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "<@755590043632140352> in your consolidation approach, there is logic to make sure that the sweep threshold taken from registrations is not just blindly applied as is, so that the EB doesn't end up going lower than balance by more than 1 increment. A small gap is that this does not apply to unregistered validators that happen to have the threshold bytes already set (a pre-fork deposit that set the bytes). Those validators are anyway exited, but if the set threshold is < EB it ends up circumventing the 73 withdrawal delay. \n\nIt's not such a big deal ofc, but perhaps we want to just apply this same exact logic to all threshold bytes? Concretely, set the threshold bytes from `registration.sweep_threshold` naively, and then go through *all* validators and apply this \"raise to EB\" logic, so that it applies no matter where the threshold bytes are from (registration or deposit)\n\n```python\ndef get_upgrade_max_effective_balance(\n    pre: heze.BeaconState, registration: heze.ValidatorPQRegistration\n) -> Gwei:\n    \"\"\"\n    Return the maximum effective balance for the validator of ``registration``:\n    its sweep threshold, or the maximum it had when that is out of range,\n    raised to its balance when more than one increment below it.\n    \"\"\"\n    index = registration.validator_index\n    max_effective_balance = Gwei(registration.sweep_threshold) * EFFECTIVE_BALANCE_INCREMENT\n    if (\n        max_effective_balance < MIN_ACTIVATION_BALANCE\n        or max_effective_balance > MAX_EFFECTIVE_BALANCE_PQ\n    ):\n        max_effective_balance = heze.get_max_effective_balance(pre.validators[index])\n    balance = pre.balances[index]\n    if max_effective_balance + EFFECTIVE_BALANCE_INCREMENT < balance:\n        max_effective_balance = min(\n            balance - balance % EFFECTIVE_BALANCE_INCREMENT, MAX_EFFECTIVE_BALANCE_PQ\n        )\n    return max_effective_balance\n```",
+    "created_at": "2026-12-14T11:02:54.431000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "Oh this is perhaps cause your branch assumes there's a way of setting the threshold in Heze? I worked under the assumption this didn't happen and we will only have such a deposit in I",
+    "created_at": "2026-12-14T11:05:11.159000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "fradamt",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "can't you always make a deposit that has those bytes set in the credential?",
+    "created_at": "2026-12-14T11:26:20.969000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "fradamt",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "heze ignores them but they are there",
+    "created_at": "2026-12-14T11:26:25.328000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "fradamt",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "This is the approach I mentioned https://github.com/ethlabs-org/consensus-specs/commit/e71834decf43fc22533a055d397cdb82bef0bb6c",
+    "created_at": "2026-12-14T11:26:55.380000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "yeah, but I am assuming that we don't use that pattern. That was a hack from the Lido team because we weren't going to change the contract over them. Now  we need an entire new deposit contract for I so I assumed we would do it properly then: this includes adding the custom sweep threshold and the withdrawal credential preregistration tracking. I asked <@402080271563751435> to look at the cost of the latter, but I assumed the former is a given.",
+    "created_at": "2026-12-14T11:42:21.685000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "So my PR I think is consistent in this form of view, if we go tith 8148 on Heze of course then things will need to change,  I just think that's a mistake that comes even with this tech debt",
+    "created_at": "2026-12-14T11:43:23.721000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "dgusakov",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "threshold, given it now lives in unused WC bytes, can be processed by the current contract no problem",
+    "created_at": "2026-12-14T11:46:24.216000+00:00",
+    "attachments": []
+  }
+]
