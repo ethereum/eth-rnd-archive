@@ -182,5 +182,67 @@
     "content": "oh I didn't really look at your paths to exit indeed, I don't see why the withdrawal credentials bytes would be even used, so I'll look into your spec, but I believe it should be trivial to set all validators that aren't PQ registered just be exited and wait the 73 lockup",
     "created_at": "2026-12-14T15:15:30.237000+00:00",
     "attachments": []
+  },
+  {
+    "author": "fradamt",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "From https://github.com/ethereum/consensus-specs/pull/5989/changes#diff-5200ecfde3ed12842edcb35cbb6936c72926fed7db405c8ed1ef5a376fae05caR198\n\n```python\ndef process_validator_pq_registrations(pre: heze.BeaconState) -> None:\n    ...\n    for registration in get_validator_pq_registrations(pre):\n        index = registration.validator_index\n        validator = pre.validators[index]\n        max_effective_balance = get_upgrade_max_effective_balance(pre, registration)\n        if heze.has_eth1_withdrawal_credential(validator):\n            validator.withdrawal_credentials = Bytes32(\n                COMPOUNDING_WITHDRAWAL_PREFIX + validator.withdrawal_credentials[1:]\n            )\n  ...\n```\n\nJust to confirm, we said in the call we don't want to convert everyone to 0x02, so this should be changed? Should we keep 0x01 unless your `registration.sweep_threshold` sets a higher threshold than 32 ETH, in which case we switch to 0x02?",
+    "created_at": "2026-12-14T16:01:27.759000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "barnabemonnot",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "parallel discussion but yes agree https://discord.com/channels/595666850260713488/1575562021515305044/1582064640597426287",
+    "created_at": "2026-12-14T16:08:43.592000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "fradamt",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "On RocketPool:",
+    "created_at": "2026-12-14T16:13:03.496000+00:00",
+    "attachments": [
+      {
+        "type": "image/png",
+        "origin_name": "image.png",
+        "content": "d7fdb351a493e25c08bda652cf0ca407aab51cd153f7de54404c534ccce78d2c"
+      }
+    ]
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "I think it's better to continue this here. I added those paths cause\n-  it is simpler on the spec, \n- it simplifies implementations, \n- we can get rid of the withdrawal credential prefix altogether (it does not even make sense to have it at all) \n- we can move to have a field which is 20 bytes in the new validator struct\n- We can add a \"version\" to the validator if we want to deal with such things, instead of the hack of the withdrawal credentials that is tech debt itself. \n- it is exactly the same behavior to be 0x02 than 0x01 + 32 sweep. \n\nHowever, people have argued that something \"may\" break by moving 0x01 to 0x02 forcibly. I don't have an answer to those statements, surely something may always break. But honestly the biggest consumers of these are pools and people that prove against the beacon state and those are utterly broken anyway by PQ",
+    "created_at": "2026-12-14T16:18:58.241000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "if we don't add that change then yes, the path to fix it is to make them 0x02 automatically if the sweep is higher than 32 and keep them as 01 if the sweep is 32, but then we need to audit usage of the flag.",
+    "created_at": "2026-12-14T16:19:56.932000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "fradamt",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "From what I can tell them from agents looking at staking setups, RocketPool is the main one that breaks because of this. Perhaps we can see if they are able to deal with that change",
+    "created_at": "2026-12-14T16:23:51.891000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "nashatyrev",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "BTW stream compression of the GossipSub stream (for all the topics) with a context window large enough would easily handle this case. I believe adding stream Snappy would be much easier than introducing gossip protocol changes",
+    "created_at": "2026-12-14T16:31:58.506000+00:00",
+    "attachments": []
   }
 ]
