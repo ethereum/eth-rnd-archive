@@ -126,5 +126,101 @@
     "content": "> Validator data for EL applications. A future fork could let the CL publish validator data in the registry through a system call. This could include the exit epoch, withdrawable epoch, slashing flag or any other information useful to applications on the EL. Each update would identify the slot it describes.\n\nCan you use the beacon block root (already available in the system contract) + ssz merkle proofs for this?",
     "created_at": "2026-12-14T19:19:56.977000+00:00",
     "attachments": []
+  },
+  {
+    "author": "george_avs",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "> This seems arguably more complex that just providing a \"refund address\" if an invariant does not hold in addition to seperating out topups and regsitrations (which would not need any state persistence or data migration to the EL).\n\nA refund feels more like a workaround to me, tbh. It’s better than what we have today, though. It turns direct theft of funds into griefing. A node operator could still front-run the protocol’s deposit and tie up its ETH, even if only temporarily. And integrators would also have to handle this in their accounting.\n\nIf we keep `pending_deposits` as is and only register the validator when the deposit reaches the front of the queue, the funds could be tied up for that entire wait.\n\nKnowing up front that a validator will be created is different from knowing you’ll get your ETH back if something goes wrong. We’d still have pretty much the same async problem we have today, just at the other end. The protocol would still need to find out which validators actually got funded so it could distribute stake across node operators.\n\n> If I understand correctly you are proposing to batch migrate adopted withdrawal credentials to the EL\n> ...\n> I suppose with EL mapping persistence we achieve atomicity but argually it makes the I* fork more complex due to the state migration as well. How are you thinking abou this?\n\nYes. I’m not sure how hard that would be. We already use system calls to interact with contracts in EIP-7002 and EIP-7251, so I thought we might be able to reuse some of that machinery here.",
+    "created_at": "2026-12-14T21:01:09.121000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "george_avs",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "> If we start from the top and state the high level objective I would define it as \"Provide a mechanism to revert a request if an expected invariant is not upheld\". Would having the withdrawal address mapping on the EL address all classes of issues of this nature?\n\nI don’t think it would cover all possible future cases, but I started with pretty much the same question. If we verify signatures on the EL, we’re already splitting the existing checks between the EL and the CL. Signature verification seems simpler on the EL. For top-ups, we could also check the caller’s expected withdrawal address against the one on record there.\n\nThe CL is probably the more natural place to check whether a pubkey is taken. But the pubkey already passes through the EL when we deposit. So why not keep track of it there too? The only problem is the existing validators\n\n> Are there any other insances where the CL rejects a request and we would like the funds to be returned to sender?\nI can’t think of any live examples off the top of my head. Builder deposits come to mind, though. If the CL rejects a builder’s first deposit because of an invalid signature, the ETH stays locked. I think we’d want a similar mechanism there.\n\nFor triggerable withdrawals and consolidations, the CL ignores requests if the sender doesn’t match the withdrawal address. By then the sender has paid the fee and used an EL queue slot. Checking earlier on the EL might simplify things on the CL.",
+    "created_at": "2026-12-14T21:03:54.050000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "george_avs",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "> Can you use the beacon block root (already available in the system contract) + ssz merkle proofs for this?\n\nYeah, absolutely. We can already do that today, though I find it a bit clunky and expensive. That section was mostly me thinking out loud about how this could scale, plus a few related thoughts, like whether we need to wait for a deposit to get through `pending_deposits` before registering the validator. If we already verify the signature on the EL, why not register the validator with a zero balance right away and only queue the balance increase",
+    "created_at": "2026-12-14T21:04:12.285000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "taulepton_",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "I can certainly see some benefits to having the mapping on the EL however I'm somewhat concerned about scope creep here. I think the data migration introduces a number of edge cases and complexity. It is certainly within the realms of possibility but I would clasify it as high complexity and there will likely be a large number of edge cases to consider. I think to achieve a clean solution that is atomic we would effectively need to port all of the validator handling logic to the EL. I suspect that only having the withdrawal credential is a partial solution that does not cover all erronous request paths. What is the economic incentive for a node operator to perform such a griefing attack? How are these arrangements organised in the first place, is there some underlying reputational based process? Also what is the cost incurred? Can you not send a small deposit initially followed by a larger topup? I understand this may not be ideal but I'm just trying to explore and understand the design space / challenges.",
+    "created_at": "2026-12-14T21:17:41.517000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "taulepton_",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "One point to raise regarding the EL / CL split - I think stateless operations are fine to delegate to the EL as they do not depend on CL state (e.g. leanXmss verification) but stateful operations are where the complexity creeps in.",
+    "created_at": "2026-12-14T21:18:54.571000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "taulepton_",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "What sort of scale is required here? Just wanted to flag that EIP-8288 and leanPCS are hopefully landing in the not too distant future so it may be possible to leverage these features to improve the economic efficiency of verifying CL validator data.",
+    "created_at": "2026-12-14T21:24:33.411000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "taulepton_",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "I also agree with the point that the case of handling existing validators is what makes this more challenging. If this was greenfield I think it would be far more compelling but still not an easy decision as it muddies the seperation of concerns if the CL is the ultimate authority processing the requests.",
+    "created_at": "2026-12-14T21:29:43.408000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "what are we talking about existing validators here? why do we care about them?",
+    "created_at": "2026-12-14T21:31:23.438000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "and what are the edge cases? isn't it simply just attaching a map pubkey -> withdrawal credential?",
+    "created_at": "2026-12-14T21:31:50.607000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "to me the biggest issue with having such a design is that it binds us to never again changing the withdrawal credentials without changing this contract, which sucks",
+    "created_at": "2026-12-14T21:32:22.455000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "taulepton_",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "The edge cases are mostly concerning the migration of validator data for exisitng validators as proposed in the document... one of the proposals was to specify the withdrawal credential as part of the pregistration contract and then reconcile the \"settled\" credentials by migrating back to the EL at the I\\* fork.",
+    "created_at": "2026-12-14T21:36:28.860000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "taulepton_",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "For pre-existing validators the map will effectively be empty so we will have divergent behaviour on the EL depending on when the validator was registered - maybe that's fine.",
+    "created_at": "2026-12-14T21:40:03.508000+00:00",
+    "attachments": []
   }
 ]
