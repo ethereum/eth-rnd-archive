@@ -1,0 +1,34 @@
+[
+  {
+    "author": "george_avs",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "My main concern with refunds is that we’d still need a lot of the same workarounds we have today because of deposit front-running.\n\nRefunds turn theft into griefing, which is an improvement. But the underlying problem remains. A successful deposit transaction still doesn’t guarantee that a validator will be created with the supplied WC.\n\nImagine a staking pool distributing 320 ETH equally between two node operators. We make 10 deposits in a single transaction. Can we now record in our contracts that we’ve allocated 160 ETH to each operator?\n\nWhat if we get 64 ETH back? Did we end up with 4 validators each, or 5 and 3? This affects how we distribute the next deposits, calculate operator rewards, enforce staking limits, etc.\n\nA refund returns the ETH, but it doesn’t revert the pool’s accounting. We still need to track pending registrations, get the results back on-chain, reconcile our accounting and redistribute the funds. Even if refunds happen within a single slot.\n\n> What is the economic incentive for a node operator to perform such a griefing attack?\n\nThat's why I call it griefing 🙂 We have permissionless staking modules in Lido where anyone can become a node operator by providing a bond. We have to design the protocol assuming someone will do this, regardless of their economic incentives. And if we want to penalize such behavior, that's another mechanism we have to build.",
+    "created_at": "2026-12-15T09:50:00.954000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "george_avs",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "> Can you not send a small deposit initially followed by a larger topup?\n\nAbsolutely! That's actually one of the most common workarounds today. Rocket Pool, ether.fi, Stader, Lido and others have built different variations of this approach involving predeposits, bonds, oracles, on-chain WC proofs, etc. Others rely on guardian committees to prevent front-running.\n\nWe did quite a bit of research on this when working on EIP-8205. You can find more details on the problem and how different protocols deal with it today here:\n- https://hackmd.io/@george-avs/r1oK_afsbe\n- https://eip8205.com/\n\nI'm perfectly fine with staking being asynchronous. I just want a synchronous guarantee that the validator will be created with the supplied WC. It can actually happen much later.\n\nTake 8205, for example. It does require an extra preregistration step, but after that we can verify that the key is bound to the expected WC and make the deposit atomically in a single EL transaction. If we can't verify that, the transaction reverts. This is already a huge simplification for staking protocols.\n\nI understand the concerns about adding complexity to Ethereum. But we're already paying for the lack of this guarantee with a lot of complexity at the application layer.\n\nAnd this is why I see refunds as more of a workaround. From a staking protocol developer’s perspective, very little changes compared to what we have today. We reduce the risk of losing funds, but much of the complexity of handling deposits remains. Every staking protocol will still have to build, audit and maintain its own solution around the same missing guarantee.\n\nAnd getting rid of all that complexity was one of the main reasons we wanted to solve deposit front-running at the Ethereum level in the first place.",
+    "created_at": "2026-12-15T09:50:03.239000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "george_avs",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "Taking the EL registry idea a bit further, what if we moved the withdrawal address check in EIP-8483 to the EL as well?\n\nWe could require an SSZ proof of the validator’s withdrawal credentials and verify that `msg.sender` matches the withdrawal address. This would also simplify CL client implementations and testing by keeping the authorization logic in a single contract that will be audited.\n\nAs validators submit their PQ registrations, we’d populate the EL registry with `XMSS pubkey → withdrawal address` mappings, updating them on re-registration.\n\nIf we also guarantee that the CL adopts each validator’s latest registration at an agreed cutoff, even if the validator has since exited or consolidated, we’d have an exact mapping of all migrated XMSS keys on the EL by the time of the PQ fork. No additional CL → EL backfill needed.\n\nWdyt?",
+    "created_at": "2026-12-15T09:51:03.529000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "taulepton_",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "<@565595741477928990> thanks this is very useful context. A few more questions:\n\n* Would you consider it critical to have existing validators populated in the EL registry? I think it will be a difficult ask as the 8483 contract is approaching a freeze.\n* Is 8205 preregistration good enough? What additional value does the EL registry provide?",
+    "created_at": "2026-12-15T10:02:59.822000+00:00",
+    "attachments": []
+  }
+]
