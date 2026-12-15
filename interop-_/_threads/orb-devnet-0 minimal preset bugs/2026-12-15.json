@@ -1,0 +1,66 @@
+[
+  {
+    "author": "barnabasbusa",
+    "category": "Testing",
+    "parent": "interop-🌃",
+    "content": "",
+    "created_at": "2026-12-15T19:04:07.295000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "barnabasbusa",
+    "category": "Testing",
+    "parent": "interop-🌃",
+    "content": "if anyone cares",
+    "created_at": "2026-12-15T19:04:08.120000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "barnabasbusa",
+    "category": "Testing",
+    "parent": "interop-🌃",
+    "content": "Lodestar\n\n<@586161934425128960> orb-devnet-0 bug in lodestar (`ethpandaops/lodestar:orb-devnet-0`, built from `nflaig/orb-devnet-0-impl` @ 204962d)\n\nEvery block import throws `Sync committee not available for pre-Altair state` from `importBlock.ts:580`. After import, `validatorMonitor.registerSyncAggregateInBlock` reads `postState.currentSyncCommitteeValidatorIndices`, which a PQ state doesn't have. The validator monitor is on whenever `--metrics` is set (ethereum-package always sets it), so standalone runs without metrics won't hit it.\n\nEffect in kurtosis (2× lodestar + 1× lighthouse, minimal, all forks at genesis): blocks 1–13 land, then all nodes drop to 0 peers at slot 13 (most likely lodestar downscoring peers for the failing blocks) and the chain stalls.\n\nOne-line fix, guard it with `!isStatePostIzar`: https://github.com/barnabasbusa/lodestar/commit/3786846dad042928f2f76891cd356d5e4540819e\nWith that image (`ethpandaops/lodestar:orb-devnet-0-vmon-fix`) we ran 100/100 slots and finalized from epoch 10 onwards.\n\nSide note: ChainSafe `orb-devnet-0` is behind `nflaig/orb-devnet-0-impl`. A build from `orb-devnet-0` can't load the pq-orbit genesis (\"expected heze state at slot 0\").",
+    "created_at": "2026-12-15T19:04:31.519000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "barnabasbusa",
+    "category": "Testing",
+    "parent": "interop-🌃",
+    "content": "---\n\nPrysm\n\n<@363800010518822915> orb-devnet-0 bug in prysm (`ethpandaops/prysm-beacon-chain:orb-devnet-0-minimal`, cd681498)\n\nThe beacon node can't load a spec pq-orbit genesis:\n`FATAL failed to unmarshal state, detected fork=pq: invalid ssz encoding. first variable element offset indexes into fixed value data`\n\nCause: `BeaconStatePQ.PtcWindow` uses the Gloas PTC type (PTC_SIZE 16 minimal / 512 mainnet). In pq-orbit (eda0e51e) the PQ `PayloadTimelinessCommittee` length is `PTC_SIZE_PQ` (8 minimal / 32 mainnet). On minimal prysm reads `buf[8073:11145]` (3072 B) for the window where the spec has 1536 B, so every offset after it is off. `PTC_SIZE_PQ` doesn't appear anywhere in prysm. All 43 other state fields match go-eth2-client / pyspec.\n\nMinor: `SUBNETS_PER_NODE_PQ` is logged as an unknown config key (not fatal).\n\nGenesis comes from eth-beacon-genesis#126 (cross-checked against pyspec, state root included); repro with ethereum-package branch `pq-orb`, `.github/tests/orb-devnet-0.yaml`.",
+    "created_at": "2026-12-15T19:04:39.519000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "barnabasbusa",
+    "category": "Testing",
+    "parent": "interop-🌃",
+    "content": "---\n\nLighthouse\n\n<@554799849288105986> orb-devnet-0: lighthouse validators can't sign on a package/egg-built network\n\nThe `orb-devnet-0` VC only gets PQ keys through `--insecure-interop-pq-signers` (derived from each validator's BLS secret key). Genesis from eth-beacon-genesis / egg (and the orb-devnet-0 key set) registers ERC-8517 keys from the mnemonic, `m/5326/3600/<chain id>/0/<account>`, XMSS leaves 0:65535, VRF slots 0:1048575, which is what prysm and lodestar load. So LH validators hold keys the genesis doesn't know.\n\nAsk: load ERC-8519 PQ keystores (`0x<xmss pubkey>.json` + password files, as eth2-val-tools `pq-keys` writes them) or an ERC-8517 mnemonic plus account range, with `--xmss-leaves` / `--vrf-slots`, like lodestar's `--pq.keystoresDir` / `--pq.mnemonicFile`.\n\nThe beacon node itself is fine: in a lodestar-validated kurtosis net it followed head and finality (100/100 slots, finalized epoch 10).\n\n---\n\nTeku\n\nzilm13 orb-devnet-0: teku validators can't sign on a package/egg-built network\n\n`ethpandaops/teku:orb-devnet-0` derives each validator's PQ keys from its BLS secret key. The only mnemonic option, `--Xinterop-pq-mnemonic-file`, applies to interop validators, which aren't in a genesis built by eth-beacon-genesis / egg. That genesis registers ERC-8517 keys from the mnemonic (`m/5326/3600/<chain id>/0/<account>`, leaves 0:65535, VRF slots 0:1048575), which is what prysm and lodestar load.\n\nAsk: load ERC-8519 PQ keystores (`0x<xmss pubkey>.json` + password files from eth2-val-tools `pq-keys`) or an ERC-8517 mnemonic plus account range for normal keystore validators, without interop mode.\n\n(The `--Xpq-leanvm-sidecar-binary` failure in ethereum-package is on our side; we'll drop the flag.)",
+    "created_at": "2026-12-15T19:04:41.430000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "ethdreamer",
+    "category": "Testing",
+    "parent": "interop-🌃",
+    "content": "on it",
+    "created_at": "2026-12-15T19:06:44.465000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "barnabasbusa",
+    "category": "Testing",
+    "parent": "interop-🌃",
+    "content": "Looks like the keymismatches also happen on mainnet",
+    "created_at": "2026-12-15T19:08:28.702000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "nflaig",
+    "category": "Testing",
+    "parent": "interop-🌃",
+    "content": "should be fix, new image build is running",
+    "created_at": "2026-12-15T19:12:13.387000+00:00",
+    "attachments": []
+  }
+]
