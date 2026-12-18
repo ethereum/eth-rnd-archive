@@ -126,5 +126,21 @@
     "content": "just catching up on this. I read the rationale in #12975: an account can turn ECDSA off without picking, deploying or auditing a wallet, and nothing needs to be installed at the fork. makes sense as an on-ramp. KEY_SLOT as an ERC-7201 namespace also works well, the wallet standard can use the same slot for the first key.\n\nmy concern is everything that calls the account. the default code answers frames only, so a keyed account has no ERC-1271 and no receiver hooks, and with 8151 ecrecover returns nothing for it. it has 23 bytes of code, so the common signature libraries (OpenZeppelin SignatureChecker, Solady SignatureCheckerLib, Circle's checker in USDC) send it to 1271, get empty return data and fail. Seaport, 1inch and Safe try ecrecover first and fall back to 1271, so they fail too. in practice a keyed default account can't sign a USDC permit or transferWithAuthorization (x402 and most gasless payments), Permit2 or UniswapX orders, Seaport listings or 1inch limit orders, and it can only act as a Safe owner through an on-chain approveHash. ERC-1155 tokens can't be sent to it at all, and ERC-721 safeTransferFrom and safeMint revert. off-chain checks like SIWE and Snapshot call isValidSignature for addresses with code, so login and voting fail the same way. 0xef0100 || DEFAULT_ACCOUNT has the same problem in every library that branches on code length, even though ECDSA is still on.\n\nis the default account meant as an end state for users or only a step before they move to a wallet? if users stay on it, could the default code answer isValidSignature natively, with HASCLAIM against the stored key and a 7739 style hash bound to account and chain, and accept the receiver hooks? otherwise every app needs a special case for it, which is the fragmentation the wallet standard tries to avoid",
     "created_at": "2026-12-18T03:56:40.458000+00:00",
     "attachments": []
+  },
+  {
+    "author": "kassandra.eth",
+    "category": "Post-Quantum",
+    "parent": "pq-wallets",
+    "content": "ok so this is definitely a major fork in the road. \n\ni was thinking of LeanAccount.sol as the “default minimal frames account” but if there is a “default account” that the protocol is offering instead - then we shouldn’t have 2 of these.\n\nwhere my views might differ from yours @derek is i still believe we should potentially shoot for the “default account” shipped by the protocol to itself be “the bootloader” . I think this has strong properties. Bc if not then there will still likely be a bifurcation between “bootloaded accounts” and native default accounts that were NOT instantiated through the bootloader.\n\nto me “minimal default frames account” that doubles as “the bootload path” for instantiating generic smart accounts with consistent address derivation on all chains still seem like the optimal end result, but thats just me.\n\n we _could_ do the idea that we let the default account be its own thing and have a separate bootload contract which can delegate to any impl including the default account but this means we’ll still have this distinction between “native accounts” (prev EOAs, now this new default instantiated directly) and “smart accounts” (bootloaded, can have functionality of the default account, but fundamentally a separate path from the fully native one)\n\nmaybe i’m not understanding the full picture but thats my initial response",
+    "created_at": "2026-12-18T09:45:20.267000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "kassandra.eth",
+    "category": "Post-Quantum",
+    "parent": "pq-wallets",
+    "content": "i read your doc completely now <@421767904053297152>  and i guess I’m saying theres option C - “default frames account doubles as the bootloading account” and also mentioning that option A could have a problem where if you natively deploy the default account vs bootload-then-delegate-to the default account, you’ll arrive at different addresses (and thats why i see option C as more ideal)",
+    "created_at": "2026-12-18T09:45:43.344000+00:00",
+    "attachments": []
   }
 ]
