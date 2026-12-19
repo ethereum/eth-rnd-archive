@@ -1,0 +1,128 @@
+[
+  {
+    "author": "m.kalinin",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "We might want to ship Heze before Frames, make it a CL favoring fork to facilitate pq registrations.\n\nI think the registry would be the only way that is minimally disruptive for Heze and at the same time satisfies the new deposit contract needs. Not only pregegistrations but I guess top-ups won't also work if pubkey registry isn't populated with the existing validators as I can conclude from the contract interface (haven't seen the code though).\n\nThe problem is that we won't be able to deploy PQ registrations before that registry is done so I think we should work on the registry contract asap.",
+    "created_at": "2026-12-19T07:01:03.346000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "taulepton_",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "Could you clarify what you mean by ship Heze before Frames? Do you mean a CL only fork or ship CL + EL Heze but no frames on the EL? There is no requirement to deploy the registry contract before deploying the pq registration contract. The dependency would be that the registry is deployed before the pq registration requests begin dequeue / being sent from EL -> CL. For pq registration requests to start dequeuing / be sent from EL -> CL we will need an EL fork, there is no way to do it without one (we can deploy the contract and allow the queue to fill but dequeing requires an EL fork). I am confident the registry can be put in place before the next EL fork is ready to be shipped with relatively low complexity / risk. <@425572898787426305> what is your general feeling about this solution, do you think its reasonable or do you prefer an alternative direction? If there is apetite for this direction I can build out the registry component promptly. If people would prefer to learn more / have additional resources before we deploy on devnet I can also facilitate that. Or if people would like to table alternative approaches I'm happy to discuss.",
+    "created_at": "2026-12-19T07:12:04.480000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "m.kalinin",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "I mean Heze + PQ registrations dequeue on the EL side. PQ registration contract can even be deployed before Heze, and as soon as its ready there is an appetite to deploy it. The registry contract and its integration with PQ registrations will affect PQ registration audits, testing, etc and potentially cause a delay.",
+    "created_at": "2026-12-19T07:19:41.867000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "taulepton_",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "Got it yep this makes sense. I don't think there's any need to wait for the registry in terms of pq registration deployment or audits that can proceed at its natural velocity. If we want to support the registry then yes the EL based fork supporting exclusively PQ registrations would need to support the registry population route. This would mean also audit of the registry contract. The registry contract should in theory be very simple - contract logic itself on the order of a few dozen opcodes + initcode. Is this a direction we want to explore to get more insight and understanding into the viability or do people have strong opposition? My personal opinion is that the registry is low complexity and is hihgly likely to be ready before the CL is ready to ship a Heze fork.",
+    "created_at": "2026-12-19T07:26:23.504000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "taulepton_",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "I also think it'd likely be ready before the pq registrations contract is.",
+    "created_at": "2026-12-19T07:27:55.588000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "m.kalinin",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "Alternatively, the registry could be populated by reading the pq registration contract during the first system call to the registry/deposit. I guess that those data aren't nullified by EL when they are supplied to CL. This migration could take time though",
+    "created_at": "2026-12-19T07:29:51.192000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "taulepton_",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "Yes that's effectively what the plan is. For each system call when we dequeue requests from 8483, we extract the public keys and then system call insert\\_public\\_keys(keys) on the registry.",
+    "created_at": "2026-12-19T07:31:20.740000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "taulepton_",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "",
+    "created_at": "2026-12-19T07:32:28.238000+00:00",
+    "attachments": [
+      {
+        "type": "image/png",
+        "origin_name": "Screenshot_2026-12-19_at_15.31.37.png",
+        "content": "3c3365129ab1a7401a2087e21651dc55e7eab2a6ba68b1ac86007102ff56b6e9"
+      }
+    ]
+  },
+  {
+    "author": "taulepton_",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "Could you clarify what you mean by taking time? It would follow the same dequeue pattern that the pq registration contract follows.",
+    "created_at": "2026-12-19T07:34:40.440000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "taulepton_",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "And just to be clear I am only proposing deploying the registry for H\\* not the full deposit contract",
+    "created_at": "2026-12-19T07:35:03.858000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "m.kalinin",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "Not exactly what I had in mind. PQ registrations and EL part of it are deployed and work. Then the registry contract is deployed after some time, and upon the first call to that contract, it can be a dedicated system call triggerred at the first block after the fork, it pulls all pubkeys from the PQ registration contract.",
+    "created_at": "2026-12-19T07:36:32.758000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "taulepton_",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "Seems like there'd be a lot of data to migrate in a single call? How are you thinking about the pros / cons of this?",
+    "created_at": "2026-12-19T07:37:22.870000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "m.kalinin",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "yes, the data to be migrated is a lot. what we get is that EL part of pq registrations doesn't depend on the registry contract. But it seems like this might be weak dependency though, given the trivial complexity of the registry contract",
+    "created_at": "2026-12-19T07:39:09.374000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "m.kalinin",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "<@402080271563751435> can you add me to friends pls?",
+    "created_at": "2026-12-19T07:39:18.341000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "taulepton_",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "I already did",
+    "created_at": "2026-12-19T07:39:24.309000+00:00",
+    "attachments": []
+  }
+]
