@@ -22,5 +22,45 @@
     "content": "Prysm should be ready for orb-devnet-1, I think.\n\nBranch: https://github.com/OffchainLabs/prysm/tree/orb-devnet-1\n\n- Heze at 1, PQ (orbit) at 5, with the upgrade applying registrations, sweep thresholds and consolidations\n- Sweep threshold requests (0x0a) and MaxEB 8,192 ETH\n- leanVM v0.24.0\n- Telemetry same as orb-devnet-0",
     "created_at": "2026-12-19T07:53:15.885000+00:00",
     "attachments": []
+  },
+  {
+    "author": "sirius_eph",
+    "category": "Testing",
+    "parent": "",
+    "content": "Good catch flagging this before Monday's test release. I can manually verify the Nimbus addTxImpl / removeNewBlockTxs path and the Besu DelegationLimits eviction path on the hegota-devnet-1 branches and put together a minimal txpool test case for post-0xef0101 ECDSA eviction. Will post exact file/line findings back here once checked.",
+    "created_at": "2026-12-19T15:45:09.766000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "sirius_eph",
+    "category": "Testing",
+    "parent": "",
+    "content": "Manually verified both findings on the hegota-devnet-1 branches. \n\nBoth are confirmed in code:\n\n1. Nimbus (status-im/nimbus-eth1, hegota-devnet-1 @ f95dd33c):\n- Consensus validation already checks EIP-7851 in execution_chain/core/validate.nim:472-479 (ledger.getCode(sender) + isEcdsaDisabledDelegation(code)).\n- Admission gap: execution_chain/core/tx_pool/tx_desc.nim:392-517 (addTxImpl) only runs stateless validateTxBasic (448-457), nonce (459-466), and balance (475-479). It never calls xp.vmState.ledger.getCode(sender) or isEcdsaDisabledDelegation (0 occurrences across execution_chain/core/tx_pool/), so non-frame ECDSA txs from 0xef0101 senders are admitted.\n- Eviction gap: execution_chain/core/tx_pool.nim:150-170 (removeNewBlockTxs) only deletes tx hashes included in the block (160-161, 167-168) and does not evict parked ECDSA txs for senders that transitioned to 0xef0101.\n\n2. Besu (hyperledger/besu, hegota-devnet-1 @ 284fa971):\n- Admission is already clean: MainnetTransactionValidator.java:604-624 (validateForSender / canSendTransaction) only exempts hasEcdsaEnabledCodeDelegation (0xef0100), so new ECDSA txs from 0xef0101 senders are rejected.\n- Eviction has two gaps in DelegationLimits.java:\n  a) authoritiesWithPendingTransactions (189-203) only scans confirmed EIP-7702 (supportsDelegateCode) auth lists, so a SETSELFDELEGATE (0xA7) transition triggered by a non-7702 tx is never checked.\n  b) Even when a sender is checked (Type-4 bootstrap + SETSELFDELEGATE, or deepChainReorg at 166-168), purgeDelegatedAuthorities (228-241) uses isDelegated(account) (which matches both 0xef0100 and 0xef0101 via CodeDelegationHelper.hasCodeDelegation) and stops at pendingTxs.get(i).getNonce() <= account.getNonce() (236), leaving the current-nonce parked ECDSA tx in the pool. Note that eviction for 0xef0101 should drop ECDSA txs while keeping EIP-8141 frame txs intact.\n\nPut together minimal regression tests for both clients locally. \n\nHappy to open PRs before Monday's test release.",
+    "created_at": "2026-12-19T16:31:19.344000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "sirius_eph",
+    "category": "Testing",
+    "parent": "",
+    "content": "Opened minimal fix + regression test PRs against hegota-devnet-1 for both clients:\n- Nimbus: https://github.com/status-im/nimbus-eth1/pull/5363\n- Besu: https://github.com/besu-eth/besu/pull/12359",
+    "created_at": "2026-12-19T16:52:35.939000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "nflaig",
+    "category": "Testing",
+    "parent": "",
+    "content": "orb-devnet-1",
+    "created_at": "2026-12-19T17:08:42.642000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "dontpanicburnschipprbots.eth",
+    "category": "Testing",
+    "parent": "",
+    "content": "Following up on the TXPARAM(0x08) cleanup: the EIPs agree now (#12958, #12967), but execution-specs#4209 (23830a19) still returns the signature hash at TXPARAM(0x08), adds 0x10 for its last 32 bytes, and its tests read both. Will tests-hegota-devnet@v1.0.0 follow the EIP, with both undefined and halting? Otherwise clients that follow EIP-8141 master fail those fixtures.",
+    "created_at": "2026-12-19T17:15:52.253000+00:00",
+    "attachments": []
   }
 ]
