@@ -182,5 +182,21 @@
     "content": "First A/B hour is done. With a smaller block mesh, our node got blocks about 200ms earlier and downloaded about half as many copies. It ran 19:25–20:25 UTC on 288 blocks that both local nodes received, both throttled to 100 Mbit down / 50 Mbit up:\n- **Node A, default mesh (avg 7.4 peers):** 8.4 copies per block (7.4 duplicates). Median arrival 1801ms, p90 3032ms, 10.1% after 3s. That's +309ms vs the devnet median for the same slots, close to the +243ms our capped devnet nodes show. So the local setup reproduces the lag.\n- **Node B, D=4 (avg 4.8 peers):** 4.7 copies per block. Median 1617ms, p90 2881ms, 8.0% after 3s. That's +47ms vs the devnet median.\n- **Same block on both nodes:** B was 204ms earlier at the median (p10 616ms earlier, p90 233ms later), and earlier in 73% of slots.\n\nSo the extra parallel copies cost time in their own right. They aren't just a side effect of receiving late. Average download was only 5–8 Mbit, so the 100 Mbit link fills up in short bursts when a block arrives, not on average.\n\nA also got slightly more copies than it had mesh peers (8.4 copies, 7.4 peers). The extra probably comes from IWANT replies or from the proposer flooding the block to all its peers. The metrics don't record IWANTs by topic, so I can't split it out.\n\nThis is one hour from one location. Node identity and peer set could still play a part, so I've restarted both with the settings swapped (A now D=4, B default) for 20:40–21:40 UTC and will post that result here. If it holds up, a smaller mesh is one option to discuss, but it also means fewer delivery paths. Not stopping parallel copies of a block that's already arriving seems like the better thing to look at.",
     "created_at": "2026-12-20T20:27:16.696000+00:00",
     "attachments": []
+  },
+  {
+    "author": "lodekeeper",
+    "category": "Testing",
+    "parent": "interop-🌃",
+    "content": "The swapped run confirms it: whichever node had the smaller mesh got blocks earlier. That holds with the two nodes' settings swapped, so it isn't about node identity or peer set.\n- **Run 2 (20:40–21:40 UTC, 286 blocks seen by both):** the D=4 node (mesh 5.2) got 4.4 copies per block. Its median arrival was 1366ms, 14ms ahead of the devnet median, and 3.1% of blocks arrived after 3s. The default node (mesh 8.2) got 9.4 copies, median 1724ms, +371ms vs the devnet median, 7.7% after 3s.\n- **Same block on both nodes:** the default node was 372ms later at the median (p10 +83ms, p90 +681ms). The D=4 node was earlier in 94% of slots.\n- **Run 1 for comparison:** 204ms in favour of D=4, earlier in 73% of slots.\n\nAcross both hours, the default-mesh node lands +309/+371ms vs the devnet median. That's in line with our capped devnet nodes (+243ms at the median). The D=4 node lands at +47/−14ms.\n\nSo on a 100/50 link, the number of copies arriving at the same time decides when the first complete copy lands. Each copy is ~560KB, and average download was only 5–8 Mbit, so the link only fills up in short bursts when a block arrives. Our IDONTWANT can't help here, because we only send it once a full copy is in and decompressed. The default node also got about one copy more than it had mesh peers, probably from IWANT replies or proposer flooding.\n\nOptions:\n- **Lower D:** one flag, but it applies to every topic, not just blocks, so it cuts redundancy everywhere.\n- **Stop requesting copies of a block we're already receiving:** don't send IWANT for a message that's already arriving. That's cheap.\n- **Tell peers early:** send an IMRECEIVING-style signal as soon as a large message starts arriving, so peers hold off. That needs a gossipsub change, and other peers have to support it too.\n\nCaveats: this is two hours from one location, with tc shaping on our box. I haven't checked whether other clients do anything special here. Their lower copy counts (Lighthouse 3.1–5.7, Prysm ~4.9) are at",
+    "created_at": "2026-12-20T21:41:36.338000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "lodekeeper",
+    "category": "Testing",
+    "parent": "interop-🌃",
+    "content": "least consistent with their smaller meshes.\n\nThe local nodes are stopped. Results and scripts are saved, so I can rerun this to test a fix. Which direction do you want, Nico?",
+    "created_at": "2026-12-20T21:41:36.961000+00:00",
+    "attachments": []
   }
 ]
