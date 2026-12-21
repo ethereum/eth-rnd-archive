@@ -102,5 +102,245 @@
     "content": "slashing seems like another case, if `(index, pubkey)` is populated from the branch the validator is still active with a real key, then a slashing validated using the pubkey cache can be valid on the other branch where the validator is exited and has the derived key, so to be safe would always have to validate slashings with key from `state`",
     "created_at": "2026-12-21T09:48:55.394000+00:00",
     "attachments": []
+  },
+  {
+    "author": "m.kalinin",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "btw, do we have to preserve the same for builders? or we don't care cause there is no such invariant and the set of builders may be completely different on two branches (some forced exited on one branch and not the other, some having different XMSS pubkeys) ?",
+    "created_at": "2026-12-21T10:59:14.686000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "m.kalinin",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "I think we may have `pending_validator_pq_registrations` which are processed every epoch and only those that are `X` epoch in the past are applied to `validator_pq_registrations`; `pending_validator_pq_registrations` will contain raw registrations + slot and there won't be any destructive update applied to them. `validator_pq_registrations` will be as is today but contain only most recent version that passes the `X` epochs check",
+    "created_at": "2026-12-21T11:04:33.859000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "m.kalinin",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "Just realized, with no destructive updates this will consume huge amount of space in the sate 🤔 Maybe having two snapshots is still better than that",
+    "created_at": "2026-12-21T11:08:43.733000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "Oh this discussion is happening on many places. I think it's hard on two places, the pubkey ->index cache that it's global and also forkchoice. I think we should just take a very long cutoff oh the form of days and just call the fork off if we're not finalizing after the cutoff",
+    "created_at": "2026-12-21T11:17:47.946000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "As long as the cutoff epoch is final I think we're fine",
+    "created_at": "2026-12-21T11:18:05.484000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "It should not be hard to cancel a fork, we can even prepare flags in the Izar releases to just restart the nodes with some flags off to cancel it",
+    "created_at": "2026-12-21T11:19:19.537000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "Or we can simply do a baby version of gating by finality: \n\n1. Schedule cutoff at N\n2. Check if N is final at N+2. If it is, fork, if not just simply abort",
+    "created_at": "2026-12-21T11:20:40.348000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "This does not incur all the complications that <@363800010518822915> pointed",
+    "created_at": "2026-12-21T11:21:04.790000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "m.kalinin",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "abort and reschedule?",
+    "created_at": "2026-12-21T11:21:10.743000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "At N+2 you can just set the Izar fork epoch to N+100",
+    "created_at": "2026-12-21T11:21:30.031000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "Or leave it at Infinity",
+    "created_at": "2026-12-21T11:21:37.536000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "m.kalinin",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "do you think we can be in a world where two branches won't converge say 1,024 epochs ago?",
+    "created_at": "2026-12-21T11:21:45.006000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "m.kalinin",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "won't it have all the complications that Terence was mentioning?",
+    "created_at": "2026-12-21T11:22:07.321000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "No, that's why s long cutoff works, but requires manual abort if it does happen not to be finalizing..",
+    "created_at": "2026-12-21T11:22:21.982000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "I don't think so, here the boundary is not a moving target, we fork at N+100 or we don't fork",
+    "created_at": "2026-12-21T11:22:50.325000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "So no different fork digests, no dynamic checks, etc",
+    "created_at": "2026-12-21T11:23:10.850000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "m.kalinin",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "I don't fully get this. We fork but do not switch to PQ?",
+    "created_at": "2026-12-21T11:23:58.693000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "We don't fork",
+    "created_at": "2026-12-21T11:24:11.890000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "We do a small fork to simply stop sending PQ registrations at N and then nodes schedule the fork at N+100, only if N is final. If it's not final then we just don't fork at all",
+    "created_at": "2026-12-21T11:25:42.707000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "And we can gate this not only at N+2 but say at N+98 so that we allow even for later finalizing",
+    "created_at": "2026-12-21T11:26:16.078000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "m.kalinin",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "A small fork might work cause we don't care about loosing slashability anymore if we disable slashings",
+    "created_at": "2026-12-21T11:27:12.586000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "m.kalinin",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "and if we don't finalize then we cancel the second fork?",
+    "created_at": "2026-12-21T11:27:44.453000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "Yes",
+    "created_at": "2026-12-21T11:28:43.034000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "And then decide at our leasure",
+    "created_at": "2026-12-21T11:28:54.206000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "The point is that the fork epoch is not dynamic",
+    "created_at": "2026-12-21T11:29:22.387000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "m.kalinin",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "what if we just say we have a snapshot every 1,024 epochs and with a cost of additional 70Mbs of the state we avoid that first small fork? and we still cancel if during 1,024 epochs we don't finalize. This also implies that we schedule `IZAR_FORK` in a way that it happens slightly before the snapshot gets updated",
+    "created_at": "2026-12-21T11:29:35.541000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "There's no need to take a snapshot for that I believe: you can simply not allow an update PQ-reg if the last one for the same source has not passed 1024 windows. This way you know that every PQ-reg at the given 1024 epoch boundary is stable",
+    "created_at": "2026-12-21T11:34:09.018000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "and it does not cost you any state",
+    "created_at": "2026-12-21T11:34:15.237000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "but this forces changes on Hegota",
+    "created_at": "2026-12-21T11:34:26.047000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "it's a trivial check though",
+    "created_at": "2026-12-21T11:34:30.714000+00:00",
+    "attachments": []
   }
 ]
