@@ -646,5 +646,125 @@
     "content": "Automating the go/no-go seems like a viable approach as well, the only case where it would be problematic is if finality is restored right around the go/no-go decision time, in which case it would need manual intervention. Seems like a risk that it's very much ok to take.",
     "created_at": "2026-12-21T13:31:56.359000+00:00",
     "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "the point is what is the default: I think we're all saying the same thing essentially: \n\nHard code with Izar an epoch after which we stop taking PQ registrations and that's it. Then at a much later point in time use that epoch as checkpoint and do the actual fork. \n\nTo me the issue is defaults: I think the two options with the above is\n\n- We assume that it will be fine after a long time and just fork by default and require manual intervention to stop it\n- We assume nothing and automatically fork only if the checkpoint is final with some antelation. \n\nThe second option seems naturally better to me, in the happy case as soon as the checkpoint passes we know we are fine and will fork anyway, we will fallback to manual intervention to stop the fork in emergency. If OTOH the situation is dire, we don't need to fallback at all cause the fork automatically gets cancelled. \n\nThe Izar fork in my mind has a very simple implementation either way with the above two schemes. The clients ship a normal IZARK_FORK_EPOCH and releases of clients can adjust without much coordination the code that during Heze checks on processing execution requests:\n\n```\nif IZAR_FORK_EPOCH != EPOCH_AT_INFINITY:\n   check if the slot is bigger than IZAR_FORK_EPOCH's slot - 1024 epochs and in that case don't process the request\n```",
+    "created_at": "2026-12-21T13:50:38.362000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "m.kalinin",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "> We assume that it will be fine after a long time and just fork by default and require manual intervention to stop it\n\nThis assumption relaxes once the cutoff epoch is finalized and we see a healthy network",
+    "created_at": "2026-12-21T13:56:06.143000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "m.kalinin",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "let's quickly discuss on ACDT maybe? I want us to have this discussion on tomorrow's call",
+    "created_at": "2026-12-21T13:58:52.834000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "terencechain",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "i think automating the go/no-go has a few more implications like today we can derive fork digest and gossip topics from config and wall clock. this would change that and add a few more  complexity around peer discovery and init sync, testing surface is larger. Manual cancellation is simpler here",
+    "created_at": "2026-12-21T14:05:23.187000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "what is the complexity?",
+    "created_at": "2026-12-21T14:07:45.583000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "you have a specific wall clock at which you fork",
+    "created_at": "2026-12-21T14:07:54.364000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "And it's known 1000 epochs in advance.. so what's the actual complexity here?",
+    "created_at": "2026-12-21T14:08:31.843000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "OTOH if we do happen to not be finalizing for any reason, even if it is days, we need to rely on a majority of operators on mainnet to upgrade",
+    "created_at": "2026-12-21T14:08:57.644000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "which sounds much more complex to me",
+    "created_at": "2026-12-21T14:09:03.357000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "terencechain",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "today p2p can derive the fork digest, gossip topics, enr fields (next fork epoch/version, nfd) from static config and wall clock, independent of chain state. i don't think it's trivial to introduce a dependency on  finality here, even if we know the decision 1000 epochs in advance. Also a node starting up for the first time after izar\n\ni def agree on the coordination overhead, but given the most likely outcome is that we finalize just fine, Im slightly in favor of keeping things simple for the happy path and eating the coordination overhead in the unlikely event that we don't",
+    "created_at": "2026-12-21T14:16:35.500000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "how come? we gate this on the fork epoch, which we can set to infinity if it's not final and that's it",
+    "created_at": "2026-12-21T14:21:02.037000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "we can do this thousands of epochs in advance",
+    "created_at": "2026-12-21T14:21:16.059000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "I do not understand what you are describing as complicated actually",
+    "created_at": "2026-12-21T14:21:35.254000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "terencechain",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "Hm you're right about online nodes (which is what i care about most), but a fresh node would have an issue say izar was automatically cancelled, finality recovered and i spin up a new node after the originally scheduled izar epoch. how would it know to set the fork epoch to infinity before starting p2p? are we assuming we'd ship an updated config in that case? \n\nAnyway i think as long as online nodes is good, that was majority of my concern. Syncing nodes i care less about",
+    "created_at": "2026-12-21T14:26:55.301000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "the cancellation happens thousands of epochs in advance I am not sure I follow the danger here much.",
+    "created_at": "2026-12-21T14:32:52.001000+00:00",
+    "attachments": []
   }
 ]
