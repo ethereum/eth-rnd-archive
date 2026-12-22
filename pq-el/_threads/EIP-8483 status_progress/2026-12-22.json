@@ -1,0 +1,226 @@
+[
+  {
+    "author": "sirius_eph",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "Thanks for publishing the spam fee analysis Maria, the zero-fee vs protocol-enforced fee framing makes the tradeoff much clearer. On the BAL side, now that tests-hegota-devnet v1.0.0 and client devnet-1 branches like Grandine are landing, I am running the full validator and builder dequeue BAL item count measurements against the gas_limit / 2000 cap and will post the reproducible script and numbers here once the devnet-1 run finishes.",
+    "created_at": "2026-12-22T11:31:32.257000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "m.kalinin",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "<@792404665068158998>  I think we can make the following change to the Slot 0 layout:\n```\n;; Slot 0: block.number (8B) ++ sweep_threshold (2B) ++ 0x00 * 2 ++ source address (20B).\n```",
+    "created_at": "2026-12-22T11:38:40.835000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "m.kalinin",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "then the system routine will read Slot0, extract `block_number` from it, and return if `block_number + 32768 > current_number`",
+    "created_at": "2026-12-22T11:40:29.005000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "nero_eth",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "I [created the PR](https://github.com/ethereum/EIPs/pull/13005).\nOne downside is that the queue might empty and reset to overwrite storage slots (instead of creating new ones) later / never.",
+    "created_at": "2026-12-22T11:43:38.524000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "nero_eth",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "This isn't super bad thought - it might prevent \"cheap spam\" after the activation.",
+    "created_at": "2026-12-22T11:43:53.437000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "m.kalinin",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "If we deploy a contract before Heze it can still be the case because the fee is going to be flat?",
+    "created_at": "2026-12-22T11:45:32.932000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "nero_eth",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "cc <@774033563732541451> \nlmk if you need context on this one",
+    "created_at": "2026-12-22T11:46:15.230000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "nero_eth",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "until heze the contract will always write new storage slots, which is quite costly (but depends on the basefee). With this delayed dequeuing approach, the queue might just never empty (one request every 4 days is enough to never empty it).",
+    "created_at": "2026-12-22T11:47:51.927000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "m.kalinin",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "yeah, I see. One request is fine though but a major wave will be drained not earlier than in 4 days. Does contract nullify touched storage slots after they are freed?",
+    "created_at": "2026-12-22T11:51:11.154000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "nero_eth",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "no never, it only starts overwriting when the queue could be processed fully for the first time. E.g. first time it reaches the end and there weren't 1024 to dequeue it switches into overwriting the first one.",
+    "created_at": "2026-12-22T11:52:53.841000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "m.kalinin",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "do we worry about potential state size growth because of that change?",
+    "created_at": "2026-12-22T11:56:13.876000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "nero_eth",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "not really as we'd probably expect most to preregister before the fork right?",
+    "created_at": "2026-12-22T12:05:30.745000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "m.kalinin",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "yeah, I think so, but then it gets drained pretty fast as opposed to the version with that large delay",
+    "created_at": "2026-12-22T12:09:06.811000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "Given Maria's analysis it may be better to deploy the contract anyway close to Heze",
+    "created_at": "2026-12-22T12:16:34.936000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jsign",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "one question reg this: i think make sense. but isn't this just shifting the problem to the edge of this delay?\nas in, two forks could have different block nubmers for hte same preregistration override\n\n(note this is a vaguely defined concern; i'm not a cl expert but this is just gut feeling)",
+    "created_at": "2026-12-22T12:20:31.523000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jsign",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "I think someone yesterday mentioned how CL works reg their cache and how a branch can affect it; just saying that two branches won't have a stable block_number for a preregistration override. wondering if this is relevant or not to see if this  change really makes sense. ideally i would prefer the contract be as similar as possible to other queue system contracts. just double checking this really helps for what is intended (i trust more CL coredevs on this evaluation, so take my question with a grain of salt)",
+    "created_at": "2026-12-22T12:23:07.916000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jsign",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "In theory today is the last call for the fixed fee number decision. We must definitely freeze 8483 asap. i was talking with kev on trying to start audits as soon as possible, so i see https://github.com/ethereum/EIPs/pull/12998 plus potentially this change as the last things if possible... if we keep making changes, we have to reevaluate attacks etc",
+    "created_at": "2026-12-22T12:24:45.402000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "No, we assume the 1000 epochs is final. That problem can't be solved at all, if there's such a split we need to abort the fork",
+    "created_at": "2026-12-22T12:26:55.528000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "fradamt",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "Why would it be better to deploy the contract close to Heze? The earliest we deploy the contract the earliest we can start getting registrations, the earliest we have a chance to do something if need be",
+    "created_at": "2026-12-22T12:32:28.085000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "fradamt",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "Can we aim to make any decision that is needed to freeze the contract today on ACD?",
+    "created_at": "2026-12-22T12:33:28.916000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "potuz",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "That was my intuition but Maria was saying that the longer the window the worst the spamming attack gets",
+    "created_at": "2026-12-22T12:34:29.998000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jsign",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "<@486501030046203915> has more context on this. wonder what is his opinion reg the fixed-fee after all. from last^2 pq-cl, people didn't care about the protection window and prefer the fee to be cheap and act on the social layer if something bad happens. (which i don't like; but that's how rough consensus work).",
+    "created_at": "2026-12-22T12:35:43.073000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jsign",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "For now, the main decisions is making the final call about the fixed-fee.\nReg this extra change of including block_number; would be also good to make a decision if possible (although this topic just was raised now and not part of the agenda)",
+    "created_at": "2026-12-22T12:37:33.918000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jsign",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "So yeah, whatever freezes 8483 asap sounds good idea to me :)",
+    "created_at": "2026-12-22T12:38:04.987000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "barnabemonnot",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "you can prepare more preregistrations and then use them to cheapen spam by having the dequeuing process after Hegotá empty the slots you were using. then you keep reloading state on those slots. i think that's why having less time between deployment and hegotá activation was beneficial",
+    "created_at": "2026-12-22T12:38:07.441000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "barnabemonnot",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "but yes I would not trade this spam reduction for earlier preregistrations, so we still want imo the preregistrations to go live asap. and I would argue maybe we want hegotá activation to go live after preregistration deployment asap too",
+    "created_at": "2026-12-22T12:39:13.799000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jsign",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "> nd I would argue maybe we want hegotá activation to go live after preregistration deployment asap too\nbut the blocker for this is prob H* readiness; not system contract readiness.",
+    "created_at": "2026-12-22T12:39:50.385000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jsign",
+    "category": "Post-Quantum",
+    "parent": "pq-el",
+    "content": "so this mean you're agreeing with potuz of delaying deploying the system contract?",
+    "created_at": "2026-12-22T12:40:06.964000+00:00",
+    "attachments": []
+  }
+]
