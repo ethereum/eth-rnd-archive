@@ -150,5 +150,61 @@
     "content": "The CL does not need it, this is so that when we deploy the actual Izar deposit contract, the registry can be used and then pools can check if a key has already been reserved",
     "created_at": "2026-12-22T16:56:05.678000+00:00",
     "attachments": []
+  },
+  {
+    "author": "george_avs",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "Couldn't resist adding my two cents 🌚 \n\nThe way I see it, deposit front-running is the vulnerability, and theft is one possible outcome. Refunds change that outcome from theft to griefing, but the deposit can still be front-run.\n\nJust wanted to add a bit of context from the pool side. One of the nice things about non-custodial staking pools is that users don't have to trust someone to hold their ETH in an EOA and distribute it on their behalf. The pool's smart contracts hold the ETH. In a single tx, they split it among node operators according to the pool's rules, make the deposits and update the pool's internal accounting.\n\nWith refunds, we would face the same issue as today. We can record how much ETH we sent, but a successful tx alone doesn't tell us which keys are bound to the pool's withdrawal credentials or how much stake each operator actually got.\n\n- Say we want a 50/50 split between two operators and send 32 ETH for each. If we count both deposits as soon as the tx succeeds, our accounting can show a perfect split even if only one operator actually got funded. That affects who should get the next deposit and can also affect how we split rewards between operators.\n- If users deposit more ETH in the very next block, can we safely top up either key?\n\nWhat makes this trickier is that under the current CL spec, a new validator only enters the registry once its initial deposit clears the pending deposit queue. Until then, we can't produce a standard beacon proof of its withdrawal credentials. And that’s just the tip of the iceberg - async nature of this process affects the design of the key management, stake and rewards distribution and the deposits themselves\n\nSo, from my perspective, refunds won't solve the root cause of the issue. Maybe some protocols could simplify their front-running checks, but I don't think very much since the asynchronous nature of the process isn't going anywhere",
+    "created_at": "2026-12-22T19:50:17.182000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "george_avs",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "At Lido, refunds would actually add a bit of complexity. We'd need new logic to account for them. I don't see much point in reworking the existing flow. It would still do the job, though we'd be a bit more paranoid than necessary. Maybe we could relax some checks in a later release, but refunds still wouldn't fix front-running.\n\nWith the deposit contract as currently proposed, pools can be sure the validator will be registered with the intended withdrawal credentials right away. That lets them finalize their accounting in the deposit tx itself.\n\nWe've sketched out how this could work for Lido Core in the draft of LIP-50:\nhttps://github.com/lidofinance/lido-improvement-proposals/blob/b900f02472c7ce587f65a49548ab715b755ea153/LIPS/lip-50.md\n\nIt's looking pretty good so far:\n- We can retire the whole off-chain setup for initial deposits. Today, 4 of 6 guardians have to sign off. Each runs a key indexer, ethereum nodes and a daemon that checks and attests to the state of the deposit contract.\n- We can drop the Data Bus the guardians use to communicate, along with message aggregation, monitoring and alerting for that setup.\n- The on-chain contract that verifies guardian signatures and checks the deposit root can go too. As a bonus, we won't have to migrate the guardians' ECDSA signatures to PQ.\n- When an operator adds a key to our registry, we preregister it in the same tx. The deposit contract checks the PoP once, so we no longer need to store it on-chain until we fund the key.\n- Whenever users deposit more ETH, we can immediately top up any eligible validator.",
+    "created_at": "2026-12-22T19:50:29.805000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "george_avs",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "Personally, I think putting preregistration in the deposit contract makes a lot of sense architecturally. It may add a bit of logic to the contract itself, but it fixes a vulnerability we've lived with for years, dramatically reduces the amount of code and infrastructure each integration needs and lowers the barrier to entry for new protocols.\n\nAnd we're already changing the deposit contract. Why not to address the root cause of the vulnerability, instead of fighting the consequences",
+    "created_at": "2026-12-22T19:50:32.472000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "taulepton_",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "inserting the pubkeys into the registry is in addition to forwarding the requests to the CL not a replacement of request forwarding. See the flow here https://discord.com/channels/595666850260713488/1580720584789327943/1583748557528236053",
+    "created_at": "2026-12-22T20:02:14.006000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "taulepton_",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "The reason we don’t do the call to the registry contract inside the pq registration contract is to keep things decoupled. If for whatever reason we need to purge the registry due to some unforeseen issue or there’s some critical emergency, the pq registration contract has no dependency on the registry and as such can move at its own pace. Given the current uncertain context we are operating in I think risk mitigation >>>> smart contract architecture purity. And in any case this system call to the registry will only exist for a single fork H* -> I*. with all things considered I think this is the most pragmatic pattern for registry integration.",
+    "created_at": "2026-12-22T20:08:51.352000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "taulepton_",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "- asm - https://github.com/ethereum/sys-asm/pull/65\n\n- python pseudo code - https://github.com/frisitano/system-contracts/pull/2\n\nTLDR:\n\n## Summary\n\nAdd a draft PQ key registry with three Solidity ABI operations. Public callers can read a 40-byte value by its 40-byte key. Authorized writers can set or update values and clear a value by writing zero. The system caller can grant or revoke write access.\n\nThe authority map derives each slot as `keccak256(AUTHORITY_DOMAIN || address) | 3, `  using the raw 20-byte address. Granting access stores the address, and revoking it writes zero. Writer authorization compares the stored address with the caller. The registry derives the entry base as keccak256(ENTRY_DOMAIN || pubkey) & ~uint256(3) and stores the full key and value in the first three words of that four-slot group. The fourth slot is reserved for authorities. Lookup checks the full stored key before returning a value.\n\nThe draft has no assigned deployment address. Deposit integration is outside this pull request.\n\n## Solidity interface\n\n```solidity\ninterface IPQRegistry {\n    function getValue(bytes calldata key) external view returns (bytes memory);\n    function setValue(bytes calldata key, bytes calldata value) external;\n    function setAuthority(address authority, bool enabled) external;\n}\n\n```",
+    "created_at": "2026-12-22T20:13:00.596000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "taulepton_",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "Cc <@792404665068158998> <@565595741477928990> <@425572898787426305>",
+    "created_at": "2026-12-22T20:15:16.184000+00:00",
+    "attachments": []
   }
 ]
