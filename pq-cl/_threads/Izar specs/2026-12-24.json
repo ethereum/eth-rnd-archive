@@ -1,0 +1,26 @@
+[
+  {
+    "author": "m.kalinin",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "My view on the ValidatorRecord refactor:\n1) It is not on the critical path to PQ\n2) Are we sure we don't delay some pools to become PQ ready if we change the structure and they would need to upgrade their contracts? Are we sure we don't introduce any breaking changes to major on chain services?\n3) It is fine to have a hacky Validator record, choosing between refactor now or never, I choose *never* because of (1) and (2)\n4) The history of software engineering has dozens of examples where API becomes hacky and messy but it remains *stable* which is much more important for users of that API; engineers accepting a burden to avoid immediately breaking anything on their user side; deprecation takes a lot of time. It's a norm\n5) I don't understand what PoC price paid <@755590043632140352> was saying about. That's a weak argument to me given most of the PoC is vibe coded. It is an argument similar to \"we invested in that EIP a lot, let's keep it in the fork just because of that\"\n\nWith that said, I am not against the refactor. I just don't understand why do we choose design clarity and neatness instead of stability and lower risk of PQ deployment. cc <@881905303011086387> <@534934855113506836> if you guys have anything to add on that matter.\n\nIf someone can guarantee that nothing is going to be broken and PQ migration won't be delayed then I am 100% for that refactor.",
+    "created_at": "2026-12-24T10:55:11.479000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "etan_status",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "if this is about the stability of `Validator`, there are three impacts:\n1. EIP-4788 users exist (albeit at lower numbers than EL contracts), they may need security council to upgrade\n2. Client implementations never had to deal with fork-specific Validator. Things like optimizations that store validator records in a de-duplicated manner (as they are append-only so far, and share the same design) across BeaconState etc.\n3. Increasing the size of `Validator` beyond 8 fields: +4 hashes per validator, to be recomputed right at the fork transition. Depending on number of fields, even more, but about that ballpark. If we go that route, we should be honest and just make it `ProgressiveContainer`, then we get flexibility to add / drop fields in the future.\n\nFor (1), semantics matter mostly. If we randomly change the epoch to mean something else, that may also be a break for smart contracts. It's kinda weird to have this double standard where EVM opcodes are changed carefully because of backward compatibiltiy concerns, while we repeatedly choose to ignore EIP-4788 users. The withdrawal credentials already _are_ a versioned thing. So far the format is 1 byte type, 11 bytes reserved zeroes, 20 bytes execution address. We could put the max-eb config into the first two bytes of type-0x03 vals with minimal breaks (users who care about 0x03 have to upgrade their logic anyway).\n\nFor (2), it's just this entire thing of now having to worry about random engineering challenges that are completely avoidable by putting new fields into a separate list, similar to how we have it for balances already. It's more of the same, vs changing something that wasn't touched since phase0. The risk here is having another Electra-Attestations style thing here. It's obviously more doable with LLM taking care of lots of mechanical work, but is avoidable.\n\nFor (3), we should also apply ProgressiveContainer to `Builder`, and make the PTC a `ProgressiveList` (given that they change the length to 32... break)",
+    "created_at": "2026-12-24T11:18:31.358000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "etan_status",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "Also, for `validator_pq_registrations` / `builder_pq_registrations`, we could skip the random jank by moving this into an engine API instead, and ship it in the same fork. The data is linear. imagine sth like, ~2 epochs before the fork, CL pulls all the preregs from the engine up through finalized slot (akin to any other sidecar we get from the engine), start constructing / hashing the new validators list, and then consult it to subscribe to correct libp2p subnets / duties, rather than having it inside BeaconState. At the fork, just swap in the new list and activate everyone immediately. Similar to phase0 genesis, except in a deterministic way (no eth_getLogs jank). Not saying we should do it that way, but if we want it in 1 fork, it's possible",
+    "created_at": "2026-12-24T11:24:38.548000+00:00",
+    "attachments": []
+  }
+]
