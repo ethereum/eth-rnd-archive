@@ -1,0 +1,42 @@
+[
+  {
+    "author": "dapplion",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "",
+    "created_at": "2026-12-29T23:26:06.208000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "dapplion",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "**Nimbus, orb-devnet-1 (checked at 91c2272a): a registered key can use one leaf twice**\n\n<@&595681804422479873> \n\nA key with no stored counter starts at the first leaf of its range. But if the key was registered (EIP-8483), its proof of possession already used that leaf: `eth2-val-tools` always signs it there. So the first duty signs a second message at the same leaf. This hits full keys too, where it's leaf 0. A normal restart is fine.\n\nWe ran it with the key from your own test keystore:\n- proof of possession: leaf 0\n- first attestation: leaf 0 again\n- after a restart: leaf 1\n- after deleting the counter db: leaf 0 again\n\nWhere: the counter only moves up to `first`, never past it\n<https://github.com/status-im/nimbus-eth2/blob/91c2272a84bb54921073460b652a2d28d91340b5/beacon_chain/validators/xmss_leaf_record.nim#L70-L71>\n\nFix: in `nextLeaf`, start at `leaves.first + 1`. We tried it and the first duty moves to leaf 1. It costs one leaf for keys that never registered, and the tests in `test_pq_xmss.nim` that expect the first leaf need an update.\n\nRelated: #9645 says starting at the first leaf is right for a new key. For a registered key it isn't. `--pq-first-unused-leaf` would help, but it's only on orb-devnet-0 and still defaults to the first leaf.\n\nNobody affected that we know of. We ran the leaf code, not a full client on a network.",
+    "created_at": "2026-12-29T23:26:07.415000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "dapplion",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "**Prysm, orb-devnet-1 (same code at dd5846af): a pruned key can use one leaf twice** \n\n<@&595683609080365088> \n\nPrysm keeps leaf 0 for the proof of possession of the EIP-8483 registration. But for a key whose range starts above 0, `eth2-val-tools` signs the proof at the first leaf of that range, not at leaf 0. Prysm then signs its first duty at the same leaf. Full keys and ranges like 0:65535 are fine.\n\nWe ran the key tool and Prysm's `xmsssigner` with the same seed:\n- range 0:63: proof at leaf 0, first attestation at leaf 1, good\n- range 1000:1063: proof at leaf 1000, first attestation at leaf 1000 again\n\nWhere: `next := max(LastSignedLeaf+1, first)` gives `first` for a new record\n<https://github.com/OffchainLabs/prysm/blob/dd5846afe03e523fd2ecf6577a38daf10e41f2b4/validator/db/signingprotection/protection.go#L64>\n\nFix: `next := max(protection.LastSignedLeaf, uint64(first)) + 1`. We tried it: the first duty moves to leaf 1001 and 0:63 stays the same. `TestNextLeaf/starts at the first leaf of a pruned key` and `TestRealKey` need an update. Lodestar fixed the same case in ChainSafe/lodestar#11378.\n\nSmaller one: if a record file is removed while the client runs, the next signature starts again at leaf 1 with no error. An error there would be safer.\n\nNobody affected that we know of, the ranges we saw all start at 0. We ran the signer code, not a full client on a network.",
+    "created_at": "2026-12-29T23:26:44.984000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "dapplion",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "**Teku, orb-devnet-1 (same code at 8551e7c3): a lost leaf counter file means reused leaves**\n\n<@&836981489430036500> \n\nMore a question than a bug. Normal use looks right to us: Teku skips the leaf of the proof of possession, also for pruned keys, and stores the counter before it signs.\n\nBut if a key has no `.xmss-leaf-counter` file, Teku starts at the second leaf of the range. It can't tell a new key from one that lost its file. So if the `slashprotection` directory is wiped, or not moved with the key, it signs again at leaves it already used.\n\nWe ran it with a key over leaves 0:65535:\n- first run: leaves 1, 2, 3\n- after a restart: 4, 5\n- after deleting the counter file: 1, 2, 3 again\n\nWhere: a missing record becomes a new counter\n<https://github.com/Consensys-Incorporated/teku/blob/8551e7c305babbf0c9ba470d602c251a09eecba5/ethereum/spec/src/main/java/tech/pegasys/teku/spec/signatures/xmss/LocalXmssLeafCounters.java#L63-L67>\n\n#11937 had a guard for this in the older leaf design, and we didn't find one in the counter design. Was that on purpose?\n\nIf you want one: create missing records before the fork, and after it refuse to sign with a key that has no record unless the operator sets a flag. Or at least a clear warning, and a line in the docs that the file has to move with the key.\n\nWe ran the counter code, not a full client on a network.",
+    "created_at": "2026-12-29T23:27:11.364000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "dapplion",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "Excuse if they are invalid, I only had time to validate lightly",
+    "created_at": "2026-12-29T23:27:30.817000+00:00",
+    "attachments": []
+  }
+]
