@@ -6,5 +6,29 @@
     "content": "On second thought we don't have any certainty on how long the period between 8483 dequeue termination and I* fork activation to be and we wouldn't want to make the backfill a blocker. Maybe a cleaner solution is to start the backfill at the I* fork and then only remove the inhibitor from the registry based deposit contract after backfill is completed. As a guiding principle I think any design we settle on would have to be mindful of the priority of security first forks.",
     "created_at": "2026-12-30T00:14:24.555000+00:00",
     "attachments": []
+  },
+  {
+    "author": "jsign",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "Hey, with tau, potuz and others, we wanted to get some feedback from EL folks on the new PQ deposit contract (EIP-8394). Would you be OK with a one-off irregular state transition after Izar to backfill the pubkey registry?\n\nFor context, here's the front-running problem we want to solve for staking pools.\n1. The node operator gives the pool a proof of possession (PoP) signed with their leanXMSS key `K`. The PoP commits to the pool's withdrawal address.\n2. The pool deposits, say, 32 ETH with that PoP. The CL processes the request and creates the validator with the pool's withdrawal address.\n\nA malicious operator could do some bad step 1.5. They sign a second valid PoP for `K` that commits to their own withdrawal address and get their 1 ETH deposit in first. The CL then treats the pool's 32 ETH as a top-up to the operator's validator, so the operator can withdraw the pool's ETH.\n\nWe're considering a `pubkey => used` mapping on the EL. The deposit contract marks `K` as used on the first deposit. If the operator front-runs, the pool's tx reverts.\n\nThe catch is that at Izar, existing validators switch to keys registered via EIP-8483. Those keys bypass the new deposit contract. If the registry starts empty, the operator can get the same result by giving the pool a key they already use.\n\nOnce Izar finalizes, we could pin the list of migrated pubkeys per network in an EIP and ship it with EL client releases. At a subsequent EL fork, before enabling deposits (or after), clients would mark those keys as used directly in the registry's storage (basically an irregular state transition). This avoids adding backfill logic to the contract, which is quite clean compared to contract backfilling methods/mechanisms.\n\nSo, say we have 600k keys. That's ~24 MB of raw pubkeys and 600k new storage slots in one go. We want to do a temp check if this sound doable to you.",
+    "created_at": "2026-12-30T01:32:20.143000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jsign",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "cc <@543900561460822016> <@194432762315407360>  <@827653956955406406>  <@628018527470616606> <@429719902363058177> <@281967554572976128>  (could ping more people but i think that might be enough to see if isn't okay)",
+    "created_at": "2026-12-30T01:32:57.997000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "jsign",
+    "category": "Post-Quantum",
+    "parent": "pq-cl",
+    "content": "Depending if we do this on the same fork as the deposit contract deployment or after, an implementation idea is basically to precompute the storage trie and use that if we do it in the same fork; or if we do it after, you could build a parallel trie with time and do the switch at the fork activation. so no need to do all the work at activation at all. (just leaving it as an impl detail; but prob you know better)",
+    "created_at": "2026-12-30T01:34:19.475000+00:00",
+    "attachments": []
   }
 ]
