@@ -1,0 +1,300 @@
+[
+  {
+    "author": "ethdreamer",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "“Read cache” is the startup file read. At L13 it reads the 10 MiB of level-13 nodes into RAM and adapts the file header. That took 0.8 ms on the M3 Max with a warm OS file cache. “Load signer from bytes” is the next step, where `eth-xmss-vrf` builds the upper tree and checks the root (~40 ms).\n\nThe active subtree comes into play inside `sign()`. The current signer rebuilds those 8,192 leaves on every call, even for the very next leaf. So the row your proposed cache should improve is “steady-state sign” (160.6 ms at L13). The first call in a new subtree would still pay the build cost unless it was prepared ahead of time.\n\n<https://github.com/ethDreamer/xmss-cache-bench/blob/9dd72c693d27d648830cede2f801a7d33c07798a/src/tree/signing.rs#L48-L93>",
+    "created_at": "2026-12-31T00:01:08.588000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "kevaundray",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "okay makes sense, so that screenshot doesn't show the performance improvement with active subtree optimisation",
+    "created_at": "2026-12-31T00:02:09.631000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "ethdreamer",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "yeah no active subtree optimization there, but i think this was tested by lion in lighthouse and eliminated the slowness",
+    "created_at": "2026-12-31T00:03:15.330000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "ethdreamer",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "you can run the benchmark yourself on any machine with this btw\n```\ndocker run --rm ethdreamer/xmss-cache-bench:0.5.0 \\\n  --tree xmss --levels 10,11,12,13,14 --trials 7 --html - > report.html\n```",
+    "created_at": "2026-12-31T00:03:46.993000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "ethdreamer",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "if you point me to the active subtree optimization commit, i can easily modify the benchmark to check the performance there too",
+    "created_at": "2026-12-31T00:06:40.663000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "kevaundray",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "This one should work: 3c8f5d4070933b8ed6027b715d50b6ce11b03e44 from eth-xmss-vrf",
+    "created_at": "2026-12-31T00:08:20.897000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "ethdreamer",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "",
+    "created_at": "2026-12-31T00:15:13.490000+00:00",
+    "attachments": [
+      {
+        "type": "image/png",
+        "origin_name": "image.png",
+        "content": "0c2824a47efe142627745e4ccebf65e0f18b349668bb49c3367a1ec563f984b5"
+      }
+    ]
+  },
+  {
+    "author": "kevaundray",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "this looks right to me, so it computes a subtree that gets held in cache of size 2^13 and that gives us 6-7ms. Then once that subtree gets used up, we basically have to recompute the next one and signing has no cache at that point, so first sign is roughly the same as cross boundary",
+    "created_at": "2026-12-31T00:18:08.831000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "ethdreamer",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "exactly yes",
+    "created_at": "2026-12-31T00:18:36.690000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "ethdreamer",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "<@427491045308235776> this is the final summary table covering the reason we choose 13 with that optimization",
+    "created_at": "2026-12-31T00:25:56.880000+00:00",
+    "attachments": [
+      {
+        "type": "image/png",
+        "origin_name": "image.png",
+        "content": "8022515fcac380c195fd388dab19c593da028ac30ce23daf1da6efcb9b5cfdc9"
+      }
+    ]
+  },
+  {
+    "author": "ethdreamer",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "<@427491045308235776> this makes the biggest difference on nodes with lots of keys",
+    "created_at": "2026-12-31T00:27:37.965000+00:00",
+    "attachments": [
+      {
+        "type": "image/png",
+        "origin_name": "image.png",
+        "content": "00072465556afdd83ad4a53d16bd7d7cbe92acb1e8b421763ada7755b5e51f44"
+      }
+    ]
+  },
+  {
+    "author": "ethdreamer",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "<@427491045308235776> are we cool to go with this as the default caching level then?",
+    "created_at": "2026-12-31T00:29:26.902000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "kevaundray",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "yeah just going over all of the changes needed, its not completely trivial but seems unavoidable",
+    "created_at": "2026-12-31T00:33:27.999000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "kevaundray",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "<@219015859182632960> v0.6.1 should now contain the level 13 change and the active subtree caching.\n\nI'll add a prepare method like the one mentioned in Manu's leanVM PR by Tom to allow one to compute the next subtree in the background to avoid the spikes when crossing boundaries",
+    "created_at": "2026-12-31T00:38:55.289000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "yorickdowne",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "Thanks, awesome.\n\nOK so l13 it is.\n\nThis is going in I presume so devnets and ephemery can make keys: <https://github.com/ethereum/ERCs/pull/2458>\n\nAnd this has been merged, so I'll append `/0`: <https://github.com/ethereum/ERCs/pull/2454>",
+    "created_at": "2026-12-31T00:41:11.492000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "ethdreamer",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "i want #2458 in.. could use a review though as I'm the only one who's looked at it",
+    "created_at": "2026-12-31T00:42:44.918000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "yorickdowne",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "I've looked at it and so far it looks necessary to make Ephemery keys, and makes life easier for checking devnet leaves when looking at an existing keystore",
+    "created_at": "2026-12-31T00:43:33.618000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "ethdreamer",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "alright I'll check it again and get it merged",
+    "created_at": "2026-12-31T00:44:35.992000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "yorickdowne",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "\"Checked the pruned public key and VRF root against leanVM 0.25.0\" - leanVM 0.26 changed endian-ness of a field, if I recall. What format is being used in the end?",
+    "created_at": "2026-12-31T00:44:57.018000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "kevaundray",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "For XMSS its BE, though I was assuming that this would be opaque to users of the library. Where was this quote from?",
+    "created_at": "2026-12-31T00:48:57.620000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "yorickdowne",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "From ethDreamer's PR <https://github.com/ethereum/ERCs/pull/2458>",
+    "created_at": "2026-12-31T00:50:14.755000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "kevaundray",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "Pushed 0.7 with the prepare method. CI seems to be slow, so it might take 15-30 minutes to show up on pypi",
+    "created_at": "2026-12-31T00:51:29.458000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "yorickdowne",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "I may be mis-remembering something. Checking",
+    "created_at": "2026-12-31T00:52:56.088000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "yorickdowne",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "I did mis-remember. It was \"a pruned leanXMSS key takes only b\"",
+    "created_at": "2026-12-31T00:54:11.828000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "yorickdowne",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "That required a couple changes",
+    "created_at": "2026-12-31T00:54:19.530000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "kevaundray",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "ah makes sense",
+    "created_at": "2026-12-31T00:54:27.901000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "yorickdowne",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "the change to pubkey was from 0.24 to 0.25",
+    "created_at": "2026-12-31T00:54:48.742000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "ethdreamer",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "<@427491045308235776> ERC-8519 has a bunch of references to leanVM versions.. should those be pointing at `eth-xmss-vrf` instead?",
+    "created_at": "2026-12-31T00:54:53.623000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "kevaundray",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "I'd say either the impl in `eth-xmss-vrf` or just the specs themselves `ethereum/lean-xmss-specs` depending on the context",
+    "created_at": "2026-12-31T00:57:22.860000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "ethdreamer",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "making changes still",
+    "created_at": "2026-12-31T01:11:01.194000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "ethdreamer",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "hey <@427491045308235776> looks like `lean-xmss-vrf` has an internal cache for the for the VRF tree.. and in that case it varies the cache level as `ceil(b/2)` for a key with range `[0, 2^b − 1]` .. which is actually optimal",
+    "created_at": "2026-12-31T01:38:11.699000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "ethdreamer",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "it's been the behavior since november",
+    "created_at": "2026-12-31T01:38:32.501000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "yorickdowne",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "<@427491045308235776> I responded to <https://github.com/ethereum/ERCs/pull/2452>. We had exactly this discussion for keystore encryption in deposit CLI earlier in the year, and a shared salt is fine as long as the IV changes. Trail of Bits confirmed that",
+    "created_at": "2026-12-31T01:38:36.362000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "kevaundray",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "Yeah this was Emile's handywork!",
+    "created_at": "2026-12-31T01:40:12.829000+00:00",
+    "attachments": []
+  },
+  {
+    "author": "ethdreamer",
+    "category": "Post-Quantum",
+    "parent": "",
+    "content": "this means we're gonna have to standardize that in `ERC-8519` otherwise it'll fail to load the VRF tree lol",
+    "created_at": "2026-12-31T01:43:27.058000+00:00",
+    "attachments": []
+  }
+]
